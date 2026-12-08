@@ -111,6 +111,28 @@ fn theme_button_bounds([x, y, width, height]: [i32; 4]) -> [i32; 4] {
     let side = width.max(height).max(36);
     [x + width - side, y + (height - side) / 2, side, side]
 }
+fn theme_button_circle(bounds: RECT, inset: i32) -> RECT {
+    let width = bounds.right.saturating_sub(bounds.left).max(0);
+    let height = bounds.bottom.saturating_sub(bounds.top).max(0);
+    let side = width
+        .min(height)
+        .saturating_sub(inset.max(0).saturating_mul(2))
+        .max(1);
+    let left = bounds.left + (width - side) / 2;
+    let top = bounds.top + (height - side) / 2;
+    RECT {
+        left,
+        top,
+        right: left + side,
+        bottom: top + side,
+    }
+}
+fn theme_button_center(bounds: RECT) -> (i32, i32) {
+    (
+        bounds.left + (bounds.right - bounds.left) / 2,
+        bounds.top + (bounds.bottom - bounds.top) / 2,
+    )
+}
 const fn rgb(red: u32, green: u32, blue: u32) -> COLORREF {
     red | (green << 8) | (blue << 16)
 }
@@ -723,10 +745,11 @@ impl Theme {
         let saved = SaveDC(dc);
         let disabled = item.itemState & ODS_DISABLED != 0;
         let pressed = item.itemState & ODS_SELECTED != 0;
+        let hovered = item.itemState & ODS_HOTLIGHT != 0;
         let focused = item.itemState & ODS_FOCUS != 0 && item.itemState & ODS_NOFOCUSRECT == 0;
         let fill = if disabled {
             self.colors.disabled
-        } else if pressed {
+        } else if pressed || hovered {
             self.colors.secondary_pressed
         } else {
             self.colors.card
@@ -737,12 +760,12 @@ impl Theme {
             self.colors.text
         };
         FillRect(dc, &item.rcItem, self.background);
-        let mut circle = item.rcItem;
-        InflateRect(&mut circle, -1, -1);
+        let mut circle = theme_button_circle(item.rcItem, 1);
+        let emphasized = focused || hovered;
         let pen = CreatePen(
             PS_SOLID,
             if focused { self.px(2).max(1) } else { 1 },
-            if focused {
+            if emphasized {
                 self.colors.primary
             } else {
                 self.colors.border
@@ -755,21 +778,19 @@ impl Theme {
         SelectObject(dc, GetStockObject(DC_PEN));
         SetDCPenColor(dc, foreground);
         SetDCBrushColor(dc, foreground);
-        let offset = if pressed { self.px(1) } else { 0 };
-        let x = (circle.left + circle.right) / 2 + offset;
-        let y = (circle.top + circle.bottom) / 2 + offset;
+        let (x, y) = theme_button_center(circle);
         let px = |v: i32| self.px(v);
         match self.mode {
             ThemeMode::System => {
                 SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
-                Rectangle(dc, x - px(8), y - px(6), x + px(8) + 1, y + px(4) + 1);
-                MoveToEx(dc, x, y + px(4), null_mut());
-                LineTo(dc, x, y + px(8));
-                MoveToEx(dc, x - px(5), y + px(8), null_mut());
-                LineTo(dc, x + px(5) + 1, y + px(8));
+                Rectangle(dc, x - px(8), y - px(6), x + px(8), y + px(3));
+                MoveToEx(dc, x, y + px(3), null_mut());
+                LineTo(dc, x, y + px(6));
+                MoveToEx(dc, x - px(5), y + px(6), null_mut());
+                LineTo(dc, x + px(5), y + px(6));
             }
             ThemeMode::Light => {
-                Ellipse(dc, x - px(4), y - px(4), x + px(4) + 1, y + px(4) + 1);
+                Ellipse(dc, x - px(4), y - px(4), x + px(4), y + px(4));
                 for (ax, ay, bx, by) in [
                     (-9, 0, -6, 0),
                     (6, 0, 9, 0),
@@ -785,7 +806,7 @@ impl Theme {
                 }
             }
             ThemeMode::Dark => {
-                Ellipse(dc, x - px(8), y - px(8), x + px(8) + 1, y + px(8) + 1);
+                Ellipse(dc, x - px(8), y - px(8), x + px(8), y + px(8));
                 SetDCBrushColor(dc, fill);
                 SetDCPenColor(dc, fill);
                 Ellipse(dc, x - px(3), y - px(10), x + px(10), y + px(3));
@@ -3797,6 +3818,45 @@ mod tests {
         assert_eq!(fit_scale(2560, 1400, 1.5, 24, 58), 1.5);
     }
     #[test]
+    fn theme_button_circle_stays_round_and_centers_its_glyph() {
+        for bounds in [
+            RECT {
+                left: 10,
+                top: 20,
+                right: 50,
+                bottom: 60,
+            },
+            RECT {
+                left: 10,
+                top: 20,
+                right: 50,
+                bottom: 56,
+            },
+            RECT {
+                left: 10,
+                top: 20,
+                right: 47,
+                bottom: 58,
+            },
+            RECT {
+                left: 10,
+                top: 20,
+                right: 46,
+                bottom: 57,
+            },
+        ] {
+            let circle = theme_button_circle(bounds, 1);
+            let width = circle.right - circle.left;
+            let height = circle.bottom - circle.top;
+            assert_eq!(width, height);
+            assert!((circle.left + circle.right - bounds.left - bounds.right).abs() <= 1);
+            assert!((circle.top + circle.bottom - bounds.top - bounds.bottom).abs() <= 1);
+            let (x, y) = theme_button_center(circle);
+            assert!((2 * x - circle.left - circle.right).abs() <= 1);
+            assert!((2 * y - circle.top - circle.bottom).abs() <= 1);
+        }
+    }
+    #[test]
     fn theme_button_minimum_preserves_header_anchors_and_icon_room() {
         for (width, height, dpi, frame_width, frame_height) in [
             (1280, 720, 1.0, 16, 39),
@@ -3829,11 +3889,8 @@ mod tests {
             assert!(y + side < px(MAIN_CARDS[0][1]));
             let center = side / 2;
             assert!((2 * center - side).abs() <= 1);
-            for pressed in [false, true] {
-                let center = center + if pressed { px(1) } else { 0 };
-                assert!(center - px(10) >= 1);
-                assert!(center + px(10) < side - 1);
-            }
+            assert!(center - px(10) >= 1);
+            assert!(center + px(10) < side - 1);
         }
         assert_eq!(theme_button_bounds([916, 30, 40, 40]), [916, 30, 40, 40]);
         let scale = fit_scale(1280, 720, 1.0, 16, 39);

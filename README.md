@@ -67,12 +67,6 @@ FourLayerExtractor 用于处理最多八层的连续解压任务。每层都可�
 
 浅色与深色主题可即时切换；默认跟随 Windows 外观设置。
 
-### 主题菜单
-
-![主题菜单截图，仅展示软件主窗口与主题选项](docs/images/theme-menu.png)
-
-主题选项可在主窗口右上角打开。截图只保留软件主窗口和菜单，不包含窗口外的桌面或其他窗口。
-
 ### 密码库与 RAM 盘
 
 <p><img src="docs/images/vault.png" alt="密码库窗口，显示条目管理界面" width="49%"> <img src="docs/images/ram-disk.png" alt="RAM 盘管理窗口" width="49%"></p>
