@@ -69,7 +69,7 @@ FourLayerExtractor 用于处理最多八层的连续解压任务。每层都可�
 
 ### 主题菜单
 
-![跟随 Windows、浅色和深色选项组成的主题菜单](docs/images/theme-menu.png)
+![主题菜单截图，仅展示软件主窗口与主题选项](docs/images/theme-menu.png)
 
 ### 密码库与 RAM 盘
 
