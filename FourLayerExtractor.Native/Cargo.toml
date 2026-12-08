@@ -1,0 +1,39 @@
+[package]
+name = "fourlayer-native"
+version = "2.2.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "fourlayer_native"
+path = "src/lib.rs"
+
+[[bin]]
+name = "FourLayerExtractor"
+path = "src/main.rs"
+
+[[bin]]
+name = "fourlayer-cli"
+path = "src/bin/fourlayer-cli.rs"
+
+[dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = "0.4"
+uuid = { version = "1.11", features = ["v4"] }
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+argon2 = "0.5"
+skein = "0.1"
+sha3 = "0.10"
+aes = "0.8"
+blowfish = "0.9"
+cipher = "0.4"
+blake3 = "1.5"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Com", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_Security", "Win32_Storage_FileSystem"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
