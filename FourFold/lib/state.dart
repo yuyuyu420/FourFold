@@ -47,6 +47,10 @@ class AppState extends ChangeNotifier {
       ..detail = r'D:\下载\12-2-4919.mp4.enc';
     status = '正在解压：第 2 层';
     progress = 0.46;
+    filesDone = 1;
+    filesTotal = 3;
+    bytesDone = 1421 * 1024 * 1024;
+    speed = 96 * 1024 * 1024;
     busy = true;
   }
 
@@ -67,6 +71,12 @@ class AppState extends ChangeNotifier {
 
   bool busy = false;
   double progress = 0;
+  int filesDone = 0;
+  int filesTotal = 0;
+  int bytesDone = 0;
+  double speed = 0;
+  DateTime _speedAt = DateTime.now();
+  int _speedBytes = 0;
   String status = '就绪。解压引擎已内置在程序中。';
   int? jobId;
   Timer? _poller;
@@ -77,7 +87,7 @@ class AppState extends ChangeNotifier {
   static const engineLabels = <int, String>{0: '自动', 1: 'PEA', 2: '7-Zip', 3: 'Paranoia'};
   static const parallelOptions = <int, String>{1: '1', 2: '2', 3: '3', 4: '4'};
 
-  String get version => core?.version ?? '2.2.2';
+  String get version => core?.version ?? '2.4.1';
 
   String get configDir => File(Platform.resolvedExecutable).parent.path;
 
@@ -232,6 +242,12 @@ class AppState extends ChangeNotifier {
     persist();
     tasks.clear();
     progress = 0;
+    filesDone = 0;
+    filesTotal = 0;
+    bytesDone = 0;
+    speed = 0;
+    _speedAt = DateTime.now();
+    _speedBytes = 0;
     busy = true;
     status = '正在启动…';
     final request = <String, dynamic>{
@@ -277,10 +293,19 @@ class AppState extends ChangeNotifier {
           log('${event['text']}');
         case 'status':
           status = '${event['text']}';
+        case 'bytes':
+          bytesDone += (event['delta'] as num?)?.toInt() ?? 0;
+          final now = DateTime.now();
+          final elapsed = now.difference(_speedAt).inMilliseconds;
+          if (elapsed >= 300) {
+            speed = (bytesDone - _speedBytes) / (elapsed / 1000);
+            _speedAt = now;
+            _speedBytes = bytesDone;
+          }
         case 'progress':
-          final total = (event['total'] as num?)?.toInt() ?? 0;
-          final finished = (event['finished'] as num?)?.toInt() ?? 0;
-          progress = total == 0 ? 0 : finished / total;
+          filesTotal = (event['total'] as num?)?.toInt() ?? 0;
+          filesDone = (event['finished'] as num?)?.toInt() ?? 0;
+          progress = filesTotal == 0 ? 0 : filesDone / filesTotal;
         case 'task':
           final index = (event['index'] as num?)?.toInt() ?? 0;
           final row = tasks.putIfAbsent(index, () => TaskRow(index: index, file: '${event['detail']}'));
@@ -313,9 +338,28 @@ class AppState extends ChangeNotifier {
     _poller?.cancel();
     _poller = null;
     busy = false;
+    speed = 0;
     jobId = null;
     notifyListeners();
   }
+
+  static String _size(int bytes) {
+    if (bytes <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    var value = bytes.toDouble();
+    var unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return unit == 0 ? '${value.toStringAsFixed(0)} B' : '${value.toStringAsFixed(1)} ${units[unit]}';
+  }
+
+  String get bytesText => _size(bytesDone);
+
+  String get speedText => speed <= 0 ? '—' : '${_size(speed.round())}/s';
+
+  String get filesText => filesTotal == 0 ? '等待开始' : '$filesDone / $filesTotal 文件';
 
   Future<String?> createRam(int megabytes) async {
     final result = core?.createRam(megabytes) ?? const <String, dynamic>{};

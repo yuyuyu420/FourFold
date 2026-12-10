@@ -179,14 +179,20 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 10),
-          MacCheck(
-            value: s.folderPerArchive,
-            label: '最终文件放入第三层归档名文件夹',
-            onChanged: (v) => setState(() => s.setFolderPerArchive(v)),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 24, top: 3),
-            child: Text('关闭后直接放进输出目录', style: context.texts.bodySmall?.copyWith(color: p.tertiary, fontSize: 11.5)),
+          Row(
+            children: [
+              MacSwitch(value: s.folderPerArchive, onChanged: (v) => setState(() => s.setFolderPerArchive(v))),
+              const SizedBox(width: 10),
+              Text('最终文件放入第三层归档名文件夹', style: context.texts.bodyMedium),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  s.folderPerArchive ? '输出目录 / 第三层归档名 / …' : '关闭后直接放进输出目录',
+                  style: context.texts.bodySmall?.copyWith(color: p.tertiary),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           const DividerLine(),
           FormRow(
@@ -324,12 +330,17 @@ class _HomePageState extends State<HomePage> {
         children: [
           Row(
             children: [
-              MacCheck(
-                value: s.deleteOuter,
-                label: '成功后删除最外层原文件',
-                onChanged: (v) => setState(() => s.setDeleteOuter(v)),
+              MacSwitch(value: s.deleteOuter, onChanged: (v) => setState(() => s.setDeleteOuter(v))),
+              const SizedBox(width: 10),
+              Text('成功后删除最外层原文件', style: context.texts.bodyMedium),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  s.deleteOuter ? '成功后删除原 .enc' : '保留原文件',
+                  style: context.texts.bodySmall?.copyWith(color: p.tertiary),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
               Text('同时解压', style: context.texts.bodySmall),
               const SizedBox(width: 8),
               SizedBox(
@@ -361,6 +372,20 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 8),
           MacProgress(value: s.busy ? s.progress : (s.progress.isFinite ? s.progress : 0)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(s.filesText, style: context.texts.bodySmall?.copyWith(color: p.tertiary)),
+              const Spacer(),
+              Text(
+                '已解密 ${s.bytesText} · ${s.speedText}',
+                style: context.texts.bodySmall?.copyWith(
+                  color: s.speed > 0 ? p.accent : p.tertiary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -506,7 +531,7 @@ class _HomePageState extends State<HomePage> {
     final location = result['path'];
     if (location is! String || location.isEmpty) return;
     final header = StringBuffer()
-      ..writeln('FourLayerExtractor ${s.version}')
+      ..writeln('FourFold ${s.version}')
       ..writeln('导出时间：${DateTime.now()}')
       ..writeln('外层文件：${s.input}')
       ..writeln('输出目录：${s.output}')

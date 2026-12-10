@@ -73,6 +73,7 @@ flutter test --update-goldens     # 更新 test/goldens/*.png
 
 ## 版本
 
-- 2.4.0 更名 FourFold + Logo + 顶栏品牌化
+- 2.4.1 选项改为开关；进度条下显示文件进度与实时解密速度
+- 2.4.0 更名 FourFold + Logo + 顶栏改用位图 Logo
 - 2.3.0 Flutter 壳上线（双栏、深色模式、密码库、RAM 盘、golden 测试）
 - 2.2.2 解密性能（16 线程 CTR 分片、顺序扫描、预分配）

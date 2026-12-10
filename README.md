@@ -5,7 +5,7 @@
 <p align="center">把四层嵌套的加密归档一次点开：PEA / Paranoia → ZIP → ZIP → 7z</p>
 
 <p align="center">
-  <a href="https://github.com/yuyuyu420/FourFold/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/yuyuyu420/FourFold?label=release"></a>
+  <a href="https://github.com/yuyuyu420/FourLayerExtractor/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/yuyuyu420/FourLayerExtractor?label=release"></a>
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4">
   <img alt="ui" src="https://img.shields.io/badge/UI-Flutter%203.50-02569B">
   <img alt="core" src="https://img.shields.io/badge/core-Rust-000000">
@@ -36,12 +36,14 @@ Windows 桌面工具，用于处理**四层连续嵌套、带加密**的归档�
 - **性能**：Blowfish 走 16 线程 CTR 分片（8 MiB 切片）、`FILE_FLAG_SEQUENTIAL_SCAN`、预分配 `set_len`；1421 MiB 解密 1.16 s，7.83 GB 5.71 s。
 - **失败即清理**：先写临时结果、校验通过再提交，失败清理不留垃圾。
 - **日志导出**：UTF-8 日志，密码字段与正文中的密码自动打码。
+- **实时进度与速度**：进度条下方显示「已完成 / 总数 文件」与「已解密 1.4 GB · 96.0 MB/s」，速度取自解密写盘线程的真实字节，未解密时显示占位符。
+- **开关化选项**：第三层归档名文件夹、删除最外层原文件、RAM 盘均为同一套开关交互，右侧跟随灰色状态说明。
 - **深浅色**：跟随系统 / 浅色 / 深色三档，标题栏与内容区同步。
 - **命令行**：`fourlayer-cli.exe` 复用同一管线，便于脚本化复现。
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/yuyuyu420/FourFold/releases/latest) 下载 `FourFold-<版本>-win64.zip`：
+前往 [Releases](https://github.com/yuyuyu420/FourLayerExtractor/releases/latest) 下载 `FourFold-<版本>-win64.zip`：
 
 1. 解压到任意目录（例如 `D:\Apps\FourFold`）。
 2. 双击 `FourFold.exe`。
@@ -147,7 +149,8 @@ docs/images/                 截图
 
 | 版本 | 内容 |
 | --- | --- |
-| **2.4.0** | 更名 FourFold；新 Logo 与图标；顶栏品牌位改用位图；版本 2.4.0+1 |
+| **2.4.1** | 两个复选框改为开关；进度条下显示文件进度与实时解密速度；版本 2.4.1+1 |
+| 2.4.0 | 更名 FourFold；新 Logo 与图标；顶栏改用位图 Logo；版本 2.4.0+1 |
 | 2.3.0 | Flutter 界面（双栏、深浅色、密码库、RAM 盘）；Rust 编译为 DLL 经 C ABI 调用；golden 测试 |
 | 2.2.2 | Blowfish 解密提速（16 线程 CTR 分片、顺序扫描、预分配）；「按第三层归档名建文件夹」开关；修复导出日志误触发 |
 | 2.2.1 | 层表与卡片排版修正，消除文字越界 |
