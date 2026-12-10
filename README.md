@@ -1,78 +1,161 @@
-# FourLayerExtractor
+<p align="center"><img src="docs/images/fourfold-logo.png" alt="FourFold" width="120"></p>
 
-Windows 原生多层解压工具，适用于需要处理嵌套归档、加密文件和批量任务的用户。
+<h1 align="center">FourFold · 四层归档解压</h1>
 
-项目采用 Rust 与 Win32 原生实现，提供图形界面和命令行入口，将多层解压、密码管理、并发任务、日志导出和主题外观整合在一个桌面工具中。
+<p align="center">把四层嵌套的加密归档一次点开：PEA / Paranoia → ZIP → ZIP → 7z</p>
 
-下载文件、校验清单和发行说明请前往本仓库的 **Releases** 页面。
+<p align="center">
+  <a href="https://github.com/yuyuyu420/FourLayerExtractor/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/yuyuyu420/FourLayerExtractor?label=release"></a>
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4">
+  <img alt="ui" src="https://img.shields.io/badge/UI-Flutter%203.50-02569B">
+  <img alt="core" src="https://img.shields.io/badge/core-Rust-000000">
+</p>
 
-## 项目介绍
+Windows 桌面工具，用于处理**四层连续嵌套、带加密**的归档：最外层是加密文件（AES-256 或 Blowfish-448-CTR），
+里面是 PEA / Paranoia 归档，再套 ZIP、再套 ZIP，最后一层 7z。FourFold 把这些步骤合成一次任务：
+逐层解密、逐层解压、失败即清理，结果按**第三层归档名**归档。
 
-FourLayerExtractor 用于处理最多八层的连续解压任务。每层都可以单独启用、选择解压引擎并指定密码来源，适合 ZIP、7z、PEA、Paranoia 以及加密文件的组合流程。
+2.3.0 起界面用 **Flutter** 重写（macOS 质感的双栏布局、深浅色、8pt 栅格），
+加密与解压管线沿用原有 **Rust** 实现，编译为 `fourlayer_native.dll` 通过 C ABI 调用，两边只交换 JSON。
+2.4.0 起项目更名为 **FourFold**。
 
-程序保留第三层目录命名、并发任务、同名输出处理、密码库格式和任务日志等既有行为，同时提供原生 Windows 桌面界面。
+## 界面
 
-## 功能介绍
+<p><img src="docs/images/fourfold-light.png" alt="浅色主题主界面" width="49%"> <img src="docs/images/fourfold-dark.png" alt="深色主题主界面" width="49%"></p>
 
-- **多层解压**：按层配置最多八层归档的处理流程。
-- **多种解压引擎**：支持自动选择、PEA、7-Zip 和 Paranoia。
-- **加密文件**：支持 Paranoia/S.S.E. 加密文件及 AES、Blowfish 等兼容算法。
-- **第三层命名**：解压内容统一写入以第三层归档名称命名的目录。
-- **重名处理**：自动为同名任务或目录生成递增名称，保留已有结果。
-- **并发任务**：支持一至四个任务并行处理，并隔离各任务的临时文件。
-- **密码库**：兼容 PascalCase 格式的 passwords.json，支持条目编辑、选择和备用密码。
-- **Unicode 路径**：支持中文及其他 Unicode 文件名、路径和密码。
-- **失败清理**：先写入待校验结果，验证成功后再提交；失败时清理临时内容。
-- **日志导出**：导出 UTF-8 日志，并隐藏密码字段及日志中出现的密码内容。
-- **主题外观**：提供“跟随 Windows / 浅色 / 深色”菜单，默认跟随 Windows。
-- **DWM 标题栏**：主题变化同步更新内容区、标题栏和窗口圆角效果。
-- **原生运行**：主程序无需预装 .NET、Python 或 Rust；解压引擎随运行程序提供。
-- **命令行入口**：提供 fourlayer-cli.exe，便于脚本化解密和流程复现。
-- **RAM 盘管理**：提供 ImDisk Toolkit 检查、创建和释放入口；实际使用需安装 ImDisk Toolkit。
+<p align="center"><img src="docs/images/fourfold-window.png" alt="实际运行窗口" width="80%"></p>
 
-密码库文件 passwords.json 使用本地明文格式，请妥善保护。发布附件不包含用户的密码库。
+## 功能
 
-## 使用方法
+- **四层一键**：一次选择多个最外层文件，逐层解密 + 解压，最多可配置 8 层。
+- **加密文件**：`SSEFE` 容器，AES-256 / Blowfish-448-CTR，密钥链 Skein1024-HKDF → Argon2id(t=20, m=20480kB, p=4) → SHA3-512-HKDF，BLAKE3 校验 MAC。
+- **解压引擎**：自动选择、PEA、7-Zip、Paranoia，逐层独立配置。
+- **第三层命名**：结果写入以第三层归档名命名的目录；同名自动递增（`作品合集 (2)`）。
+- **密码库**：兼容 PascalCase 的 `passwords.json`，支持条目增删改、逐层引用、备用密码。
+- **并发与临时目录**：1–4 个任务并行，各任务隔离临时目录；可选 RAM 盘（ImDisk）。
+- **性能**：Blowfish 走 16 线程 CTR 分片（8 MiB 切片）、`FILE_FLAG_SEQUENTIAL_SCAN`、预分配 `set_len`；1421 MiB 解密 1.16 s，7.83 GB 5.71 s。
+- **失败即清理**：先写临时结果、校验通过再提交，失败清理不留垃圾。
+- **日志导出**：UTF-8 日志，密码字段与正文中的密码自动打码。
+- **深浅色**：跟随系统 / 浅色 / 深色三档，标题栏与内容区同步。
+- **命令行**：`fourlayer-cli.exe` 复用同一管线，便于脚本化复现。
 
-### 图形界面
+## 下载与安装
 
-1. 打开本仓库的 **Releases** 页面，下载运行压缩包并解压。
-2. 双击 FourLayerExtractor.exe 启动程序。
-3. 选择一个或多个最外层文件、输出目录和中间临时目录。
-4. 勾选要处理的层，为每层选择自动、PEA、7-Zip 或 Paranoia，并填写密码或选择密码库条目。
-5. 设置并发任务数量后开始解压。
-6. 完成后，到输出目录查看以第三层归档名称命名的结果文件夹。
-7. 如需诊断问题，使用“导出日志…”保存日志；导出的日志会隐藏密码。
+前往 [Releases](https://github.com/yuyuyu420/FourLayerExtractor/releases/latest) 下载 `FourFold-<版本>-win64.zip`：
+
+1. 解压到任意目录（例如 `D:\Apps\FourFold`）。
+2. 双击 `FourFold.exe`。
+3. 需要环境：Windows 10 1809+ / Windows 11 x64，无需 .NET、Python 或 Rust 运行时。
+
+校验：发布页同时提供 `FourFold-<版本>-sha256.json`（每个 zip 的 bytes / sha256）。
+
+升级时把旧的 `passwords.json` 放到新 exe 旁边即可沿用密码库与设置。
+
+## 使用
+
+1. 选择**待解压文件**（可多选）与**输出目录**、**临时目录**。
+2. 在层列表中勾选要处理的层，为每层选择引擎并填密码（或点「密码库…」引用条目）。
+3. 设置并发数与选项（含「按第三层归档名建文件夹」），点**开始解压**。
+4. 任务卡片显示每层进度；完成后在输出目录看到以第三层归档名命名的文件夹。
+5. 出问题点「导出日志…」，日志中的密码会被替换。
 
 ### 输出目录规则
 
-结果写入“所选输出目录 / 第三层压缩包名称”对应的新文件夹。例如第三层归档名为“作品合集.zip”，程序会创建“作品合集”文件夹，并把后续层级的内容放入其中。遇到同名目录时会自动生成递增名称，例如“作品合集 (2)”。
+`输出目录 / 第三层归档名 / …`。例如第三层是 `作品合集.zip`，结果落在 `输出目录\作品合集\`；
+若该目录已存在则生成 `作品合集 (2)`，不覆盖既有结果。
 
 ### 命令行
 
-密码通过标准输入 JSON 传入，不放在命令行参数中：
+密码通过标准输入 JSON 传入，不放进命令行参数：
 
-~~~powershell
+```powershell
 '{"password":"YOUR_PASSWORD"}' | .\fourlayer-cli.exe decrypt 'D:\input.enc' 'D:\output.zip'
 '{"password":"YOUR_PASSWORD"}' | .\fourlayer-cli.exe extract 'D:\input.enc' 'D:\out' 'D:\temp' 2
-~~~
+```
 
-解密单个文件或复现后续解压流程可使用命令行入口；交互式多文件、多层任务请使用图形界面。
+## 构建
 
-## 界面预览
+需要 Flutter 3.50+（Dart 3.14+）、Rust（`x86_64-pc-windows-gnullvm` 工具链脚本见下）、VS 2022 Build Tools。
 
-### 主窗口
+```powershell
+# 1) Rust 核心 → fourlayer_native.dll（同时产出 CLI 与旧 Win32 界面）
+cd FourLayerExtractor.Native
+.\tools\native-build.ps1
 
-<p><img src="docs/images/main-light.png" alt="浅色主题下的 FourLayerExtractor 主窗口" width="49%"> <img src="docs/images/main-dark.png" alt="深色主题下的 FourLayerExtractor 主窗口" width="49%"></p>
+# 2) Flutter 界面
+cd ..\FourFold
+flutter pub get
+flutter build windows --release
 
-浅色与深色主题可即时切换；默认跟随 Windows 外观设置。
+# 3) DLL 放到 exe 旁边
+Copy-Item ..\FourLayerExtractor.Native\target\x86_64-pc-windows-gnullvm\release\fourlayer_native.dll `
+          build\windows\x64\runner\Release\
+```
 
-### 密码库与 RAM 盘
+测试：
 
-<p><img src="docs/images/vault.png" alt="密码库窗口，显示条目管理界面" width="49%"> <img src="docs/images/ram-disk.png" alt="RAM 盘管理窗口" width="49%"></p>
-
-界面验收以 Windows 桌面环境为主；Windows 10、全局高对比度及其他 DPI/缩放配置的实际桌面覆盖仍有限。
+```powershell
+cd FourFold; flutter analyze; flutter test          # widget + 深浅色整页 golden
+cd ../FourLayerExtractor.Native; cargo test          # 50 项：加密向量、管线、UI 布局
+```
 
 ## 源码结构
 
-源码包包含 Rust 原生工程、Win32 界面、加密实现、测试、C# 参考实现、合成样本和性能基准脚本。源码构建与测试说明见 Releases 中的源码包文档。
+```
+FourFold/                    Flutter 应用
+  lib/ffi/core.dart          dart:ffi 绑定（UTF-8 + fl_free）
+  lib/state.dart             AppState：设置、任务、日志、120ms 轮询
+  lib/theme.dart             调色板 / 字号 / 圆角 / 间距令牌
+  lib/widgets.dart           卡片、按钮、输入框、复选框、开关、下拉、进度
+  lib/pages/home.dart        双栏主界面（<900px 堆叠）
+  lib/dialogs.dart           密码库、RAM 盘
+  test/golden_home_test.dart 浅色/深色整页快照
+  windows/runner/            窗口 1180×840、标题 FourFold、图标
+FourLayerExtractor.Native/   Rust 核心
+  src/crypto.rs              SSEFE 容器、KDF、CTR 分片解密
+  src/pipeline.rs            分层管线、临时目录、失败清理
+  src/ffi.rs                 C ABI（fl_init / fl_start / fl_poll …）
+  src/picker.rs              COM IFileOpenDialog / IFileSaveDialog
+  src/ui.rs                  旧 Win32 owner-draw 界面（≤2.2.2）
+FourLayerExtractor/          C# 参考实现（Paranoia / PEA 密码推导）
+docs/images/                 截图
+```
+
+## C ABI
+
+| 函数 | 说明 |
+| --- | --- |
+| `fl_version()` | 版本字符串 |
+| `fl_init(dir)` | 读 `passwords.json`，返回 `{settings, path, presets}` |
+| `fl_settings_save(json)` | 保存设置，失败返回 `{error}` |
+| `fl_pick(kind, initial, suggested)` | 原生文件 / 文件夹 / 保存对话框 |
+| `fl_start(json)` | 启动批量任务，返回 job id |
+| `fl_poll(id)` | 取事件队列 `{events, done, report}` |
+| `fl_open_path(path)` | 资源管理器打开 |
+| `fl_ram_create(mb)` / `fl_ram_release(drive)` | RAM 盘 |
+| `fl_free(ptr)` | 释放返回字符串 |
+
+字符串统一 UTF-8；DLL 调用在主 isolate，只有原生对话框走 `Isolate.run`，不阻塞 UI 线程。
+
+## 设置文件
+
+`passwords.json`（PascalCase）：`Entries / LastPasswords / LastPresetNames / LayerEngines / LayerEnabled / UseRamDisk / RamDiskSizeMb / TempPath / PeaZipForm / Parallelism / FolderPerArchive`。
+查找顺序：exe 同目录 → `%LOCALAPPDATA%\FourLayerExtractor\passwords.json`。
+明文保存，请自行保护；发布附件不含用户密码库。
+
+## 变更记录
+
+| 版本 | 内容 |
+| --- | --- |
+| **2.4.0** | 更名 FourFold；新 Logo 与图标；顶栏品牌位改用位图；版本 2.4.0+1 |
+| 2.3.0 | Flutter 界面（双栏、深浅色、密码库、RAM 盘）；Rust 编译为 DLL 经 C ABI 调用；golden 测试 |
+| 2.2.2 | Blowfish 解密提速（16 线程 CTR 分片、顺序扫描、预分配）；「按第三层归档名建文件夹」开关；修复导出日志误触发 |
+| 2.2.1 | 层表与卡片排版修正，消除文字越界 |
+| 2.2.0 | 多任务并行、日志打码、RAM 盘入口 |
+
+完整说明见各版本的 release notes。
+
+## 说明
+
+- 加密容器格式（`SSEFE` v1）与 `passwords.json` 在 2.2.2 / 2.3.0 / 2.4.0 之间保持不变，可跨版本复用。
+- 界面验收以 Windows 10/11 桌面为主，高 DPI 与高对比度模式覆盖有限。

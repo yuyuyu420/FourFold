@@ -1,0 +1,33 @@
+# FourFold
+
+FourFold is a Windows desktop tool that opens a **four-layer nested** encrypted archive
+(PEA / Paranoia -> ZIP -> ZIP -> 7z) in one click: it decrypts each layer, extracts them
+in sequence, and files the result under the third layer's archive name.
+
+Since 2.3.0 the UI is **Flutter 3.50** on top of the original Rust crypto/extraction
+pipeline, compiled to `fourlayer_native.dll` and driven through a small C ABI that
+exchanges JSON. Renamed to **FourFold** in 2.4.0.
+
+## Build
+
+```powershell
+cd FourLayerExtractor.Native
+.\tools\native-build.ps1
+
+cd ..\FourFold
+flutter build windows --release
+Copy-Item ..\FourLayerExtractor.Native\target\x86_64-pc-windows-gnullvm\release\fourlayer_native.dll `
+          build\windows\x64\runner\Release\
+```
+
+See `README.zh-CN.md` for the full ABI table, settings format and test commands.
+
+## Layout
+
+- `FourFold/` - Flutter app (lib/, assets/, windows/, test/)
+- `FourLayerExtractor.Native/` - Rust core (crypto, pipeline, vault, FFI, COM pickers)
+
+## Releases
+
+Win64 zip, source zip, SHA256 manifest, release notes and design notes are attached to
+each GitHub release. Keep `passwords.json` next to `FourFold.exe` to carry settings over.
