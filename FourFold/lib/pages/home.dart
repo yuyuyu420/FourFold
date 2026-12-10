@@ -499,6 +499,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _pickInput() async {
     final initial = s.input.isEmpty ? '' : File(s.input).parent.path;
     final result = await pickPathAsync('file', initial: initial);
+    final error = result['error'];
+    if (error != null) {
+      setState(() => s.log('打开文件对话框失败：$error'));
+      return;
+    }
     final path = result['path'];
     if (path is! String || path.isEmpty) return;
     final dir = File(path).parent.path;
@@ -510,6 +515,11 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _pickOutput() async {
     final result = await pickPathAsync('folder', initial: s.output);
+    final error = result['error'];
+    if (error != null) {
+      setState(() => s.log('打开文件夹对话框失败：$error'));
+      return;
+    }
     final path = result['path'];
     if (path is! String || path.isEmpty) return;
     setState(() => s.setOutput(path));
@@ -517,6 +527,11 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _pickTemp() async {
     final result = await pickPathAsync('folder', initial: s.temp);
+    final error = result['error'];
+    if (error != null) {
+      setState(() => s.log('打开文件夹对话框失败：$error'));
+      return;
+    }
     final path = result['path'];
     if (path is! String || path.isEmpty) return;
     setState(() {
@@ -527,7 +542,12 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _exportLog() async {
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '').replaceAll('-', '').split('.').first;
-    final result = await pickPathAsync('save', initial: s.output, suggested: 'FourLayerExtractor-log-$stamp.txt');
+    final result = await pickPathAsync('save', initial: s.output, suggested: 'FourFold-log-$stamp.txt');
+    final error = result['error'];
+    if (error != null) {
+      setState(() => s.log('打开保存对话框失败：$error'));
+      return;
+    }
     final location = result['path'];
     if (location is! String || location.isEmpty) return;
     final header = StringBuffer()

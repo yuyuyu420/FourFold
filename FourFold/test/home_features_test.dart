@@ -18,7 +18,7 @@ void main() {
         theme: buildTheme(AppPalette.light),
         home: AnimatedBuilder(
           animation: state,
-          builder: (_, __) => HomePage(state: state, onThemeChanged: (_) {}),
+          builder: (context, _) => HomePage(state: state, onThemeChanged: (_) {}),
         ),
       ),
     );
