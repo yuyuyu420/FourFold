@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'pages/home.dart';
 import 'state.dart';
 import 'theme.dart';
+import 'win_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +43,11 @@ class _FourLayerAppState extends State<FourLayerApp> {
         themeMode: _mode,
         theme: buildTheme(AppPalette.light),
         darkTheme: buildTheme(AppPalette.dark),
+        builder: (context, child) {
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          WidgetsBinding.instance.addPostFrameCallback((_) => syncWindowChrome(dark));
+          return child ?? const SizedBox.shrink();
+        },
         home: HomePage(
           state: _state,
           onThemeChanged: (mode) => setState(() => _mode = mode),
