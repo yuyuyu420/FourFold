@@ -8,7 +8,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     ffi::{OsStr, OsString},
     fs::{self, File, OpenOptions},
-    io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom},
+    io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom, Write},
     os::windows::{
         fs::{MetadataExt, OpenOptionsExt},
         io::AsRawHandle,
@@ -195,6 +195,7 @@ fn protected_emit(emit: &Emit, layers: &[Layer], vault: &[String]) -> Emit {
                 state: redact(&state, &secrets),
                 detail: redact(&detail, &secrets),
             },
+            Event::Bytes { delta } => Event::Bytes { delta },
             other => other,
         })
     })
@@ -266,6 +267,7 @@ pub fn run_batch(request: Request, emit: Emit) -> Result<BatchReport> {
                     &request.layers,
                     &request.vault_passwords,
                     request.delete_outer,
+                    request.folder_per_archive,
                     &emit,
                 );
                 match &result {
@@ -420,6 +422,32 @@ pub fn run_chain(
     delete_outer: bool,
     emit: &Emit,
 ) -> Result<()> {
+    run_chain_folder(
+        engines,
+        input,
+        output,
+        temp_base,
+        layers,
+        vault_passwords,
+        delete_outer,
+        true,
+        emit,
+    )
+}
+
+/// folder_per_archive：true 时在输出目录按第三层归档名新建文件夹存放最终文件；
+/// false 时直接把最终文件放进输出目录。
+pub fn run_chain_folder(
+    engines: &Engines,
+    input: &Path,
+    output: &Path,
+    temp_base: &Path,
+    layers: &[Layer],
+    vault_passwords: &[String],
+    delete_outer: bool,
+    folder_per_archive: bool,
+    emit: &Emit,
+) -> Result<()> {
     run_chain_outputs(
         engines,
         input,
@@ -428,6 +456,7 @@ pub fn run_chain(
         layers,
         vault_passwords,
         delete_outer,
+        folder_per_archive,
         emit,
     )
     .map(|_| ())
@@ -441,6 +470,7 @@ fn run_chain_outputs(
     layers: &[Layer],
     vault_passwords: &[String],
     delete_outer: bool,
+    folder_per_archive: bool,
     emit: &Emit,
 ) -> Result<Vec<PathBuf>> {
     validate_layers(layers)?;
@@ -523,6 +553,7 @@ fn run_chain_outputs(
                 layer.engine.label(),
                 archive.display()
             )));
+            let layer_started = Instant::now();
             extract_layer(
                 engines,
                 &archive,
@@ -533,6 +564,11 @@ fn run_chain_outputs(
                 &emit,
             )
             .with_context(|| format!("第 {} 层处理失败：{}", layer.number, archive.display()))?;
+            emit(Event::Log(format!(
+                "第 {} 层耗时 {:.1} 秒",
+                layer.number,
+                layer_started.elapsed().as_secs_f64()
+            )));
             produced.push(StageRoot {
                 path: destination,
                 anchor,
@@ -560,8 +596,14 @@ fn run_chain_outputs(
     let mut folders = FinalFolders::default();
     let mut mappings = Vec::new();
     for (name, roots) in groups.into_values() {
-        let target = reserve_target(&output, &name)?;
-        folders.paths.push(target.clone());
+        // 关闭“按第三层归档名建文件夹”时，最终文件直接落在输出目录里。
+        let target = if folder_per_archive {
+            let target = reserve_target(&output, &name)?;
+            folders.paths.push(target.clone());
+            target
+        } else {
+            output.clone()
+        };
         let multiple = roots.len() > 1;
         let mut child_names = HashSet::new();
         for root in roots {
@@ -588,7 +630,12 @@ fn run_chain_outputs(
             mappings.push((root, destination));
         }
     }
+    let publish_started = Instant::now();
     publish(&mappings, &output)?;
+    emit(Event::Log(format!(
+        "整理输出耗时 {:.1} 秒",
+        publish_started.elapsed().as_secs_f64()
+    )));
     folders.committed = true;
     if delete_outer {
         match fs::remove_file(&input) {
@@ -819,7 +866,74 @@ fn zip_prefix(source: &Path) -> Result<Option<u64>> {
     }
     Ok(None)
 }
+/// EOCD 里声明的归档注释长度若超出文件末尾，7-Zip 会整体拒绝解压
+/// （"Unexpected end of archive"）。这里把注释长度改写为实际剩余字节数。
+fn zip_comment_overrun(source: &Path) -> Result<Option<(u64, u16, u16)>> {
+    let mut file = File::open(source)?;
+    let length = file.metadata()?.len();
+    if length < 22 {
+        return Ok(None);
+    }
+    let size = length.min(65_557) as usize;
+    let base = length - size as u64;
+    let mut tail = vec![0u8; size];
+    file.seek(SeekFrom::Start(base))?;
+    file.read_exact(&mut tail)?;
+    for index in (0..=size - 22).rev() {
+        if u32_at(&tail, index) != Some(0x06054b50) {
+            continue;
+        }
+        let cd_size = u32_at(&tail, index + 12).unwrap_or(0) as u64;
+        let cd_offset = u32_at(&tail, index + 16).unwrap_or(0) as u64;
+        if cd_size == u32::MAX as u64 || cd_offset == u32::MAX as u64 {
+            return Ok(None);
+        }
+        let eocd = base + index as u64;
+        if cd_offset.checked_add(cd_size) != Some(eocd) {
+            return Ok(None);
+        }
+        let declared = u16_at(&tail, index + 20).unwrap_or(0) as u64;
+        let available = length - (eocd + 22);
+        if declared <= available {
+            return Ok(None);
+        }
+        if available > u16::MAX as u64 {
+            return Ok(None);
+        }
+        return Ok(Some((eocd, declared as u16, available as u16)));
+    }
+    Ok(None)
+}
+
+fn repair_zip_comment(path: &Path, work: &Path, emit: &Emit) -> Result<PathBuf> {
+    let Some((eocd, declared, available)) = zip_comment_overrun(path)? else {
+        return Ok(path.to_owned());
+    };
+    let target = if path.starts_with(work) {
+        path.to_owned()
+    } else {
+        let copy = work.join(format!("zipfix-{}.zip", Uuid::new_v4().simple()));
+        fs::copy(path, &copy)
+            .with_context(|| format!("复制待修复归档 {}", path.display()))?;
+        copy
+    };
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&target)
+        .with_context(|| format!("打开待修复归档 {}", target.display()))?;
+    file.seek(SeekFrom::Start(eocd + 20))?;
+    file.write_all(&available.to_le_bytes())?;
+    file.flush()?;
+    emit(Event::Log(format!(
+        "已修复 ZIP 尾部注释长度 {declared} → {available}（归档缺少 {} 字节注释）",
+        u64::from(declared) - u64::from(available)
+    )));
+    Ok(target)
+}
+
 fn prepared_archive(source: &Path, work: &Path, emit: &Emit) -> Result<PathBuf> {
+    let source = &repair_zip_comment(source, work, emit)?;
     if let Some(prefix) = zip_prefix(source)? {
         let path = work.join(format!("inner-{}.zip", Uuid::new_v4().simple()));
         let mut source = File::open(source)?;
@@ -1021,7 +1135,13 @@ fn seven_extract(
     work: &Path,
     emit: &Emit,
 ) -> Result<()> {
+    let prepare_started = Instant::now();
     let archive = prepared_archive(archive, work, emit)?;
+    emit(Event::Log(format!(
+        "准备归档耗时 {:.1} 秒",
+        prepare_started.elapsed().as_secs_f64()
+    )));
+    let extract_started = Instant::now();
     let mut outcome = run_process(
         &engines.seven_zip,
         &seven_args("x", &archive, Some(destination), password),
@@ -1054,6 +1174,10 @@ fn seven_extract(
         outcome.stdout.trim(),
         outcome.stderr.trim()
     );
+    emit(Event::Log(format!(
+        "7-Zip 解压耗时 {:.1} 秒",
+        extract_started.elapsed().as_secs_f64()
+    )));
     tree(destination)?;
     Ok(())
 }
@@ -1241,15 +1365,49 @@ fn extract_layer(
                 Engine::Paranoia => {
                     let payload = work.join(format!("paranoia-{}.zip", Uuid::new_v4().simple()));
                     let log = |text: &str| emit(Event::Log(text.to_owned()));
-                    let result = crypto::decrypt_to_file(archive, password, &payload, &log)
+                    let started = Instant::now();
+                    let on_bytes: Arc<dyn Fn(u64) + Send + Sync> = {
+                        let emit = emit.clone();
+                        Arc::new(move |delta| emit(Event::Bytes { delta }))
+                    };
+                    let result =
+                        crypto::decrypt_to_file_with_progress(archive, password, &payload, &log, Some(on_bytes))
                         .and_then(|_| {
-                            seven_extract(engines, &payload, destination, "", work, emit)
+                            emit(Event::Log(format!(
+                                "Paranoia 解密耗时 {:.1} 秒",
+                                started.elapsed().as_secs_f64()
+                            )));
+                            // 解密出来的可能是 ZIP / 7z / RAR，也可能是 PEA 归档：
+                            // 先用 7-Zip 解，失败再按 PEA 试一次，保证任意层级组合都能继续。
+                            match seven_extract(engines, &payload, destination, "", work, emit) {
+                                Ok(()) => Ok(()),
+                                Err(error) => {
+                                    emit(Event::Log(format!(
+                                        "解密内容按 ZIP / 7z 解包失败，改用 PEA 尝试：{error:#}"
+                                    )));
+                                    remove_tree(destination)?;
+                                    fs::create_dir_all(destination)?;
+                                    pea_extract(engines, &payload, destination, password, work, emit)
+                                }
+                            }
                         });
                     let _ = fs::remove_file(payload);
                     result
                 }
                 Engine::PeaZip => pea_extract(engines, archive, destination, password, work, emit),
-                _ => seven_extract(engines, archive, destination, password, work, emit),
+                Engine::SevenZip => seven_extract(engines, archive, destination, password, work, emit),
+                // 自动模式：先按 ZIP / 7z 解，失败再试 PEA，兼容被改名或扩展名不符的 PEA 归档。
+                _ => match seven_extract(engines, archive, destination, password, work, emit) {
+                    Ok(()) => Ok(()),
+                    Err(error) => {
+                        emit(Event::Log(format!(
+                            "按 ZIP / 7z 解包失败，改用 PEA 尝试：{error:#}"
+                        )));
+                        remove_tree(destination)?;
+                        fs::create_dir_all(destination)?;
+                        pea_extract(engines, archive, destination, password, work, emit)
+                    }
+                },
             }
         })();
         match result {
@@ -1262,13 +1420,51 @@ fn extract_layer(
     }
     let mut secrets: Vec<_> = passwords;
     secrets.sort_by_key(|p| std::cmp::Reverse(p.len()));
-    bail!("{}", redact(&failures.join("；"), &secrets))
+    // 每次尝试的失败都已写入日志；这里只保留最后一次，避免把"密码不正确"之类的
+    // 中间尝试混进最终错误，掩盖真正的失败原因。
+    let last = failures.pop().unwrap_or_else(|| "没有可用的密码候选".into());
+    bail!("{}", redact(&last, &secrets))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+    #[test]
+    fn zip_comment_truncation_is_repaired() {
+        let stage = Scratch::new(
+            Path::new(env!("CARGO_MANIFEST_DIR")),
+            ".pipeline-unit-",
+            None,
+        )
+        .unwrap();
+        let path = stage.path.join("commented.zip");
+        let comment = "p".repeat(10_325);
+        {
+            let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+            zip.start_file("payload.mp4", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"0123456789").unwrap();
+            zip.set_comment(comment.clone());
+            zip.finish().unwrap();
+        }
+        let full = fs::read(&path).unwrap();
+        fs::write(&path, &full[..full.len() - comment.len()]).unwrap();
+        assert_eq!(
+            zip_comment_overrun(&path).unwrap(),
+            Some(((full.len() - comment.len() - 22) as u64, 10_325, 0))
+        );
+        let emit: Emit = Arc::new(|_| {});
+        let repaired = repair_zip_comment(&path, &stage.path, &emit).unwrap();
+        assert_eq!(repaired, path);
+        assert_eq!(zip_comment_overrun(&path).unwrap(), None);
+        let mut archive = zip::ZipArchive::new(File::open(&repaired).unwrap()).unwrap();
+        assert_eq!(archive.len(), 1);
+        let mut data = Vec::new();
+        archive.by_index(0).unwrap().read_to_end(&mut data).unwrap();
+        assert_eq!(data, b"0123456789");
+    }
+
     #[test]
     fn embedded_extractor_rejects_parent_paths() {
         let stage = Scratch::new(

@@ -96,7 +96,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             Text('FourFold', style: context.texts.displaySmall!.copyWith(letterSpacing: -0.4)),
             const SizedBox(height: 2),
-            Text('四层归档 · 一键解开 · PEA / Paranoia → ZIP → 7z', style: context.texts.bodySmall),
+            Text('多层归档 · 一键解开 · 自动识别 Paranoia / PEA / ZIP / 7z', style: context.texts.bodySmall),
           ],
         ),
         const Spacer(),
@@ -233,7 +233,7 @@ class _HomePageState extends State<HomePage> {
     final p = context.palette;
     return SectionCard(
       title: '解压层设置',
-      subtitle: '勾选启用 · 密码可输入或选用预设',
+      subtitle: '任意层级顺序 · 引擎默认自动识别 · 密码可输入或选用预设',
       child: Column(
         children: [
           Padding(
