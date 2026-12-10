@@ -249,6 +249,14 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           for (var i = 0; i < 8; i++) _layerRow(context, i, p),
+          Padding(
+            padding: const EdgeInsets.only(top: 8, left: 2, right: 2),
+            child: Text(
+              '常见结构：enc → ZIP → ZIP → 7z，或 PEA → ZIP → ZIP → 7z；四层都保持「自动」即可，'
+              '外层是 enc 时自动解密，是 PEA 时自动按 PEA 解包。',
+              style: context.texts.bodySmall?.copyWith(color: p.tertiary),
+            ),
+          ),
         ],
       ),
     );
