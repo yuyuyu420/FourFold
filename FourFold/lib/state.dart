@@ -75,7 +75,7 @@ class AppState extends ChangeNotifier {
   int filesTotal = 0;
   int bytesDone = 0;
   double speed = 0;
-  DateTime _speedAt = DateTime.now();
+  final Stopwatch _speedClock = Stopwatch()..start();
   int _speedBytes = 0;
   String status = '就绪。解压引擎已内置在程序中。';
   int? jobId;
@@ -87,7 +87,7 @@ class AppState extends ChangeNotifier {
   static const engineLabels = <int, String>{0: '自动', 1: 'PEA', 2: '7-Zip', 3: 'Paranoia'};
   static const parallelOptions = <int, String>{1: '1', 2: '2', 3: '3', 4: '4'};
 
-  String get version => core?.version ?? '2.4.1';
+  String get version => core?.version ?? '2.4.2';
 
   String get configDir => File(Platform.resolvedExecutable).parent.path;
 
@@ -246,7 +246,7 @@ class AppState extends ChangeNotifier {
     filesTotal = 0;
     bytesDone = 0;
     speed = 0;
-    _speedAt = DateTime.now();
+    _speedClock.reset();
     _speedBytes = 0;
     busy = true;
     status = '正在启动…';
@@ -295,11 +295,11 @@ class AppState extends ChangeNotifier {
           status = '${event['text']}';
         case 'bytes':
           bytesDone += (event['delta'] as num?)?.toInt() ?? 0;
-          final now = DateTime.now();
-          final elapsed = now.difference(_speedAt).inMilliseconds;
+          final elapsed = _speedClock.elapsedMilliseconds;
           if (elapsed >= 300) {
-            speed = (bytesDone - _speedBytes) / (elapsed / 1000);
-            _speedAt = now;
+            final delta = bytesDone - _speedBytes;
+            speed = delta <= 0 ? 0 : delta / (elapsed / 1000);
+            _speedClock.reset();
             _speedBytes = bytesDone;
           }
         case 'progress':

@@ -1,7 +1,7 @@
 name: fourfold
 description: 四层一键解压 · Flutter 壳（Rust 核心）
 publish_to: 'none'
-version: 2.4.1+1
+version: 2.4.2+2
 
 environment:
   sdk: ^3.9.0
