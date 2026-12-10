@@ -1,0 +1,18 @@
+[package]
+name = "fourfold-portable"
+version = "2.4.1"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "fourfold-portable"
+path = "src/main.rs"
+
+[dependencies]
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
