@@ -409,15 +409,29 @@ class MacSelect<T> extends StatelessWidget {
 }
 
 class MacProgress extends StatelessWidget {
-  const MacProgress({super.key, required this.value, this.height = 6});
+  const MacProgress({super.key, required this.value, this.height = 6,
+    this.indeterminate = false, this.semanticsLabel});
 
-  final double value;
+  final double? value;
+  final bool indeterminate;
+  final String? semanticsLabel;
   final double height;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return ClipRRect(
+    if (indeterminate) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(height / 2),
+        child: LinearProgressIndicator(
+          minHeight: height, backgroundColor: p.field, color: p.accent,
+          semanticsLabel: semanticsLabel,
+        ),
+      );
+    }
+    return Semantics(
+      label: semanticsLabel,
+      child: ClipRRect(
       borderRadius: BorderRadius.circular(height / 2),
       child: Stack(
         children: [
@@ -427,7 +441,7 @@ class MacProgress extends StatelessWidget {
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeOut,
               height: height,
-              width: constraints.maxWidth * value.clamp(0, 1),
+              width: constraints.maxWidth * (value ?? 0).clamp(0, 1),
               decoration: BoxDecoration(
                 color: p.accent,
                 borderRadius: BorderRadius.circular(height / 2),
@@ -436,6 +450,7 @@ class MacProgress extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

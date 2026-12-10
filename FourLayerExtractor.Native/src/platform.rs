@@ -96,6 +96,34 @@ pub fn open_url(url: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn open_path(path: &Path) -> Result<()> {
+    let target = wide(path);
+    ensure!(
+        !path.as_os_str().is_empty() && !target[..target.len() - 1].contains(&0),
+        "本地目录路径无效：{}", path.display()
+    );
+    let metadata = fs::metadata(path)
+        .with_context(|| format!("读取本地目录失败：{}", path.display()))?;
+    ensure!(metadata.is_dir(), "路径不是目录：{}", path.display());
+    let absolute = std::path::absolute(path)
+        .with_context(|| format!("解析本地目录失败：{}", path.display()))?;
+    let target = wide(&absolute);
+    let operation = wide("open");
+    unsafe {
+        let mut info: SHELLEXECUTEINFOW = zeroed();
+        info.cbSize = size_of::<SHELLEXECUTEINFOW>() as _;
+        info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+        info.lpVerb = operation.as_ptr();
+        info.lpFile = target.as_ptr();
+        info.nShow = SW_SHOWNORMAL;
+        if ShellExecuteExW(&mut info) == 0 {
+            return Err(std::io::Error::last_os_error())
+                .with_context(|| format!("打开本地目录失败：{}", absolute.display()));
+        }
+    }
+    Ok(())
+}
+
 fn execute_imdisk(executable: &Path, arguments: &str) -> Result<()> {
     let file = wide(executable);
     let parameters = wide(arguments);
@@ -320,6 +348,19 @@ impl ProcessFamily {
             }
         }
         Ok(())
+    }
+    pub(crate) fn io_counts(&self) -> Option<(u64, u64)> {
+        let mut read = 0u64;
+        let mut written = 0u64;
+        for member in self.members.values() {
+            let mut counters: IO_COUNTERS = unsafe { zeroed() };
+            if unsafe { GetProcessIoCounters(member.handle.0, &mut counters) } == 0 {
+                return None;
+            }
+            read = read.saturating_add(counters.ReadTransferCount);
+            written = written.saturating_add(counters.WriteTransferCount);
+        }
+        Some((read, written))
     }
     pub(crate) fn live_pids(&self) -> HashSet<u32> {
         self.members

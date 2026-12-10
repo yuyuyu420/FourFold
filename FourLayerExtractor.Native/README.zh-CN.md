@@ -1,5 +1,3 @@
-> 2.4.0 起项目更名为 **FourFold**，界面由 Flutter 承载（见仓库根目录 FourFold/ 与主 README）。本目录仍是加密与解压内核，其中的 Win32 界面自 2.3.0 起不再作为发布主界面。
-
 # FourLayerExtractor — Rust + Win32 原生版
 
 适用 Windows 10/11 x64。主界面、任务编排、密码库和 Paranoia/S.S.E. `.enc` 解密由 Rust 实现，运行程序直接双击 `FourLayerExtractor.exe`，无需安装 .NET、Python 或 Rust。

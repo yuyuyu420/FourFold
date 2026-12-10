@@ -22,6 +22,10 @@ const SEGMENT_SIZE: usize = 8 << 20;
 const MAX_WORKERS: usize = 16;
 const PIPELINE_BUFFERS: usize = 3;
 
+pub(crate) fn plaintext_length(total_length: u64) -> Option<u64> {
+    total_length.checked_sub((HEADER_SIZE + SALT_SIZE + CHECK_SIZE + MAC_SIZE) as u64)
+}
+
 pub fn is_paranoia(path: &Path) -> bool {
     let mut header = [0; HEADER_SIZE];
     File::open(path)

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,7 +36,8 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final state = AppState.preview();
+      final state = AppState.preview(now: () => DateTime(2026));
+      addTearDown(state.dispose);
       await tester.pumpWidget(
         MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -50,6 +51,10 @@ void main() {
         await precacheImage(const AssetImage('assets/logo-mark.png'), ctx);
       });
       await tester.pumpAndSettle();
+      expect(find.text('最终输出目录'), findsOneWidget);
+      expect(find.text('解压完成后显示'), findsOneWidget);
+      expect(find.byKey(const ValueKey('task-0')), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await expectLater(find.byType(HomePage), matchesGoldenFile('goldens/$name.png'));
     });
   }

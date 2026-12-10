@@ -34,7 +34,7 @@ fn data_root(base: &Path) -> PathBuf {
         .unwrap_or_else(|| base.to_path_buf())
 }
 
-fn parse(bytes: &[u8]) -> Result<Settings> {
+pub(crate) fn parse(bytes: &[u8]) -> Result<Settings> {
     let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
     let mut value: Value =
         serde_json::from_slice(bytes).context("密码库 JSON 格式错误；原文件已保留")?;
@@ -50,39 +50,64 @@ fn parse(bytes: &[u8]) -> Result<Settings> {
         "LayerEngines",
         "LayerEnabled",
         "TempPath",
+        "OutputPath",
+        "DeleteOuter",
     ] {
         if object.get(key).is_some_and(Value::is_null) {
             object.remove(key);
         }
     }
+    let defaults = Settings::default();
     if let Some(entries) = object.get_mut("Entries").and_then(Value::as_array_mut) {
         entries.retain(|entry| !entry.is_null());
         for entry in entries {
             if let Some(entry) = entry.as_object_mut() {
-                for key in ["Name", "Password"] {
-                    if entry.get(key).is_none_or(Value::is_null) {
-                        entry.insert(key.into(), Value::String(String::new()));
-                    }
+                if entry.get("Name").is_none_or(Value::is_null) {
+                    entry.insert("Name".into(), Value::String(String::new()));
+                }
+                if entry.get("Password").is_none_or(Value::is_null) {
+                    let password = defaults.entries.iter()
+                        .find(|preset| Some(preset.name.as_str()) == entry["Name"].as_str())
+                        .map(|preset| preset.password.clone()).unwrap_or_default();
+                    entry.insert("Password".into(), Value::String(password));
                 }
             }
         }
     }
-    for key in ["LastPasswords", "LastPresetNames"] {
-        if let Some(values) = object.get_mut(key).and_then(Value::as_array_mut) {
-            for item in values {
-                if item.is_null() {
-                    *item = Value::String(String::new());
-                }
-            }
+    for key in ["LastPasswords", "LastPresetNames", "LayerEnabled", "LayerEngines"] {
+        if object.get(key).is_some_and(|value| !value.is_array()) {
+            bail!("密码库字段 {key} 应为数组；原文件已保留");
         }
     }
-    if let Some(engines) = object.get_mut("LayerEngines").and_then(Value::as_array_mut) {
-        for engine in engines {
-            if let Some(number) = engine.as_i64() {
-                *engine = Value::from(number.clamp(0, 3));
-            }
-        }
+    let slot = |key: &str, index: usize| object.get(key)
+        .and_then(Value::as_array).and_then(|items| items.get(index))
+        .filter(|value| !value.is_null()).cloned();
+    let names: Vec<Value> = (0..8).map(|i| slot("LastPresetNames", i)
+        .unwrap_or_else(|| Value::from(defaults.last_preset_names[i].clone()))).collect();
+    let mut entries: Vec<crate::model::PasswordEntry> = object.get("Entries")
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose().context("密码库预设字段类型错误；原文件已保留")?
+        .unwrap_or_else(|| defaults.entries.clone());
+    entries.retain(|entry| !entry.name.trim().is_empty());
+    for preset in &defaults.entries {
+        if !entries.iter().any(|entry| entry.name == preset.name) { entries.push(preset.clone()); }
     }
+    let passwords: Vec<Value> = (0..8).map(|i| slot("LastPasswords", i).unwrap_or_else(|| {
+        let selected = names[i].as_str();
+        let entry = entries.iter().find(|entry| Some(entry.name.as_str()) == selected)
+            .or_else(|| entries.iter().find(|entry| entry.name == defaults.last_preset_names[i]));
+        Value::from(entry.map(|entry| entry.password.clone()).unwrap_or_default())
+    })).collect();
+    let enabled: Vec<Value> = (0..8).map(|i| slot("LayerEnabled", i)
+        .unwrap_or_else(|| Value::from(defaults.layer_enabled[i]))).collect();
+    let engines: Vec<Value> = (0..8).map(|i| {
+        let value = slot("LayerEngines", i).unwrap_or_else(|| Value::from(0));
+        value.as_i64().map(|number| Value::from(number.clamp(0, 3))).unwrap_or(value)
+    }).collect();
+    object.insert("LastPresetNames".into(), Value::Array(names));
+    object.insert("LastPasswords".into(), Value::Array(passwords));
+    object.insert("LayerEnabled".into(), Value::Array(enabled));
+    object.insert("LayerEngines".into(), Value::Array(engines));
     let mut settings: Settings =
         serde_json::from_value(value).context("密码库字段类型错误；原文件已保留")?;
     settings.normalize();

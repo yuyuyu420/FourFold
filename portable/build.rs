@@ -3,10 +3,17 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=resources/launcher.ico");
+    println!("cargo:rerun-if-env-changed=WINDRES");
+    println!("cargo:rerun-if-env-changed=FOURFOLD_BUNDLE_VERSION");
 
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let icon = manifest.join("resources").join("launcher.ico");
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let bundle_version = std::env::var("FOURFOLD_BUNDLE_VERSION").expect("set FOURFOLD_BUNDLE_VERSION");
+    assert_eq!(bundle_version, version, "launcher and bundle versions must match");
+    let build = std::env::var("FOURFOLD_BUILD_NUMBER").unwrap_or_else(|_| "0".into());
+    build.parse::<u16>().expect("FOURFOLD_BUILD_NUMBER must be a Windows version component");
+    println!("cargo:rerun-if-env-changed=FOURFOLD_BUILD_NUMBER");
     let parts: Vec<&str> = version.split('.').collect();
     let major = parts.first().copied().unwrap_or("0");
     let minor = parts.get(1).copied().unwrap_or("0");
@@ -16,8 +23,8 @@ fn main() {
         "#pragma code_page(65001)\n\
 1 ICON \"{icon}\"\n\
 1 VERSIONINFO\n\
-FILEVERSION {major},{minor},{patch},0\n\
-PRODUCTVERSION {major},{minor},{patch},0\n\
+FILEVERSION {major},{minor},{patch},{build}\n\
+PRODUCTVERSION {major},{minor},{patch},{build}\n\
 FILEFLAGSMASK 0x3fL\n\
 FILEFLAGS 0x0L\n\
 FILEOS 0x40004L\n\

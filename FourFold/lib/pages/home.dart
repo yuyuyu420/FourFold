@@ -175,7 +175,16 @@ class _HomePageState extends State<HomePage> {
               value: s.output,
               hint: '选择输出文件夹',
               prefixIcon: Icons.folder_outlined,
-              trailing: MacButton(label: '选择…', height: 26, onPressed: _pickOutput),
+              trailing: !s.busy && !s.automaticOutput
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      Tooltip(
+                        message: '恢复自动：跟随输入文件所在文件夹',
+                        child: MacButton(label: '同级', height: 26, onPressed: () => setState(() => s.setOutput(''))),
+                      ),
+                      const SizedBox(width: 6),
+                      MacButton(label: '选择…', height: 26, onPressed: _pickOutput),
+                    ])
+                  : MacButton(label: '选择…', height: 26, onPressed: _pickOutput),
             ),
           ),
           const SizedBox(height: 10),
@@ -199,6 +208,9 @@ class _HomePageState extends State<HomePage> {
             label: '临时目录',
             child: MacField(
               controller: _tempController(context),
+              hint: s.temp.trim().isNotEmpty
+                  ? null
+                  : s.output.isEmpty ? '留空使用输出文件夹' : '留空使用输出文件夹：${s.output}',
               onChanged: (v) => s.setTemp(v),
               monospace: true,
               trailing: MacButton(label: '选择…', height: 26, onPressed: _pickTemp),
@@ -368,7 +380,7 @@ class _HomePageState extends State<HomePage> {
             height: 40,
             expand: true,
             icon: s.busy ? null : Icons.play_arrow_rounded,
-            onPressed: s.busy ? null : () => setState(s.start),
+            onPressed: s.busy ? null : s.start,
           ),
           const SizedBox(height: 12),
           Row(
@@ -379,21 +391,44 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const SizedBox(height: 8),
-          MacProgress(value: s.busy ? s.progress : (s.progress.isFinite ? s.progress : 0)),
-          const SizedBox(height: 6),
           Row(
             children: [
-              Text(s.filesText, style: context.texts.bodySmall?.copyWith(color: p.tertiary)),
-              const Spacer(),
-              Text(
-                '已解密 ${s.bytesText} · ${s.speedText}',
-                style: context.texts.bodySmall?.copyWith(
-                  color: s.speed > 0 ? p.accent : p.tertiary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Expanded(
+                child: Tooltip(
+                  message: s.stageContextText,
+                  child: Text(s.stageContextText, key: const ValueKey('work-phase'),
+                    style: context.texts.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ),
+              const SizedBox(width: 8),
+              Text(s.phasePercentText, key: const ValueKey('work-percent'),
+                style: context.texts.bodySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
             ],
           ),
+          const SizedBox(height: 6),
+          MacProgress(
+            key: ValueKey('work-bar-${s.activeWork?.index}-${s.activeWork?.operation}'),
+            value: s.progressValue,
+            indeterminate: s.busy && s.hasWorkProgress && s.progressValue == null,
+            semanticsLabel: '${s.stageContextText}，${s.phasePercentText}',
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(s.filesText, key: const ValueKey('work-tasks'),
+                style: context.texts.bodySmall?.copyWith(color: p.tertiary)),
+              Text(s.workAmountText, key: const ValueKey('work-amount'),
+                style: context.texts.bodySmall?.copyWith(color: p.tertiary)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(s.workSpeedText, key: const ValueKey('work-speed'),
+            style: context.texts.bodySmall?.copyWith(color: p.accent,
+              fontFeatures: const [FontFeature.tabularFigures()]),
+            maxLines: 2, overflow: TextOverflow.ellipsis),
         ],
       ),
     );
@@ -402,9 +437,14 @@ class _HomePageState extends State<HomePage> {
   Widget _tasksCard(BuildContext context) {
     final p = context.palette;
     final rows = s.taskList;
+    final pathStyle = context.texts.bodySmall?.copyWith(
+      fontFamily: 'Cascadia Mono',
+      fontFamilyFallback: const ['Consolas'],
+      fontSize: 11.5,
+    );
     return SectionCard(
       title: '任务列表',
-      subtitle: '状态、源文件与输出目录',
+      subtitle: '状态、源文件与最终输出目录',
       child: Column(
         children: [
           Row(
@@ -421,7 +461,7 @@ class _HomePageState extends State<HomePage> {
             )
           else
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 168),
+              constraints: const BoxConstraints(maxHeight: 252),
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: rows.length,
@@ -429,26 +469,83 @@ class _HomePageState extends State<HomePage> {
                 itemBuilder: (context, index) {
                   final row = rows[index];
                   final active = row.state.contains('解压') || row.state.contains('准备');
+                  final color = row.failed ? p.danger : (active ? p.warning : p.success);
                   return Padding(
+                    key: ValueKey('task-${row.index}'),
                     padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(
-                          width: 88,
-                          child: Row(
-                            children: [
-                              StatusDot(color: active ? p.warning : p.success),
-                              const SizedBox(width: 6),
-                              Text(row.state, style: context.texts.bodySmall?.copyWith(color: active ? p.text : p.secondary)),
-                            ],
-                          ),
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 88,
+                              child: Row(
+                                children: [
+                                  StatusDot(color: color),
+                                  const SizedBox(width: 6),
+                                  Flexible(child: Text(row.state, style: context.texts.bodySmall?.copyWith(color: row.failed ? p.danger : (active ? p.text : p.secondary)), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Tooltip(
+                                message: s.displayPath(row.file),
+                                child: Text(
+                                  row.file.isEmpty ? '未收到源文件' : s.displayPath(row.file),
+                                  style: pathStyle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          child: Text(
-                            row.file,
-                            style: context.texts.bodySmall?.copyWith(fontFamily: 'Cascadia Mono', fontFamilyFallback: const ['Consolas'], fontSize: 11.5),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        Padding(
+                          padding: const EdgeInsets.only(left: 88, top: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('最终输出目录', style: context.texts.bodySmall?.copyWith(color: p.tertiary)),
+                              if (row.outputs.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    row.failed ? '未生成输出目录' : (row.state == '完成' ? '原生未返回输出目录' : '解压完成后显示'),
+                                    style: context.texts.bodySmall?.copyWith(color: p.tertiary),
+                                  ),
+                                )
+                              else
+                                for (var i = 0; i < row.outputs.length; i++)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Tooltip(
+                                            message: s.displayPath(row.outputs[i]),
+                                            child: Text(
+                                              s.displayPath(row.outputs[i]),
+                                              key: ValueKey('task-output-${row.index}-$i'),
+                                              style: pathStyle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        MacButton(
+                                          key: ValueKey('task-open-${row.index}-$i'),
+                                          label: '打开',
+                                          icon: Icons.folder_open_rounded,
+                                          kind: ButtonKind.plain,
+                                          height: 26,
+                                          onPressed: () => s.openPath(row.outputs[i]),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                            ],
                           ),
                         ),
                       ],
@@ -469,7 +566,7 @@ class _HomePageState extends State<HomePage> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MacButton(label: '打开输出目录', height: 28, onPressed: s.output.isEmpty ? null : () => s.openPath(s.output)),
+          MacButton(label: '打开输出目录', height: 28, onPressed: s.outputToOpen.isEmpty ? null : () => s.openPath(s.outputToOpen)),
           const SizedBox(width: 8),
           MacButton(label: '导出日志…', height: 28, onPressed: _exportLog),
         ],
@@ -514,11 +611,7 @@ class _HomePageState extends State<HomePage> {
     }
     final path = result['path'];
     if (path is! String || path.isEmpty) return;
-    final dir = File(path).parent.path;
-    setState(() {
-      s.setInput(path);
-      if (s.output.isEmpty) s.setOutput(dir);
-    });
+    setState(() => s.setInput(path));
   }
 
   Future<void> _pickOutput() async {
@@ -534,7 +627,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pickTemp() async {
-    final result = await pickPathAsync('folder', initial: s.temp);
+    final result = await pickPathAsync('folder', initial: s.effectiveTemp);
     final error = result['error'];
     if (error != null) {
       setState(() => s.log('打开文件夹对话框失败：$error'));
@@ -549,31 +642,29 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _exportLog() async {
-    final stamp = DateTime.now().toIso8601String().replaceAll(':', '').replaceAll('-', '').split('.').first;
-    final result = await pickPathAsync('save', initial: s.output, suggested: 'FourFold-log-$stamp.txt');
-    final error = result['error'];
-    if (error != null) {
-      setState(() => s.log('打开保存对话框失败：$error'));
-      return;
+    try {
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '')
+          .replaceAll('-', '')
+          .split('.')
+          .first;
+      final result = await pickPathAsync(
+        'save',
+        initial: s.output,
+        suggested: 'FourFold-log-$stamp.txt',
+      );
+      if (!mounted) return;
+      final error = result['error'];
+      if (error != null) {
+        s.log('打开保存对话框失败：$error');
+        return;
+      }
+      final location = result['path'];
+      if (location is! String || location.isEmpty) return;
+      await s.exportLog(location);
+    } catch (error) {
+      if (mounted) s.log('导出日志失败：$error');
     }
-    final location = result['path'];
-    if (location is! String || location.isEmpty) return;
-    final header = StringBuffer()
-      ..writeln('FourFold ${s.version}')
-      ..writeln('导出时间：${DateTime.now()}')
-      ..writeln('外层文件：${s.input}')
-      ..writeln('输出目录：${s.output}')
-      ..writeln('临时目录：${s.temp}')
-      ..writeln('按第三层归档名建文件夹：${s.folderPerArchive}')
-      ..writeln('同时解压：${s.parallel}')
-      ..writeln('使用 RAM 盘：${s.useRam}')
-      ..writeln('层设置：');
-    for (var i = 0; i < 8; i++) {
-      final layer = s.layers[i];
-      header.writeln('  第${i + 1}层：${layer.enabled ? '启用' : '关闭'} · ${AppState.engineLabels[layer.engine]} · 密码 ${layer.password.isEmpty ? '（空）' : '（已设置）'}');
-    }
-    header.writeln('—— 日志 ——');
-    await File(location).writeAsString('$header${s.logs.join('\n')}\n');
-    s.log('日志已导出：$location');
   }
 }

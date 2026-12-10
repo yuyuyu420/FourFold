@@ -3,8 +3,9 @@ use fourlayer_native::{crypto, model::{Emit, Engine, Event, Layer}, pipeline::{s
 use serde::Deserialize;
 use std::{io::{self, Read}, path::PathBuf, sync::Arc, time::Instant};
 #[derive(Deserialize)]
-struct Options { #[serde(default)] password: String, #[serde(default)] passwords: Vec<String>, #[serde(default = "one")] repeat: usize }
+struct Options { #[serde(default)] password: String, #[serde(default)] passwords: Vec<String>, #[serde(default = "one")] repeat: usize, #[serde(default = "folder")] folder: bool }
 fn one() -> usize { 1 }
+fn folder() -> bool { true }
 fn main() { if let Err(error) = run() { eprintln!("{error:#}"); std::process::exit(1); } }
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -31,7 +32,7 @@ fn run() -> Result<()> {
             let emit: Emit = Arc::new(|event| if let Event::Log(text)=event { eprintln!("{text}"); });
             let started = Instant::now(); let engines = Engines::prepare(&temp)?;
             let prepare_ms = started.elapsed().as_secs_f64()*1000.0;
-            let stage = Instant::now(); let result = pipeline::run_chain(&engines,&input,&output,&temp,&plan,&[],false,&emit);
+            let stage = Instant::now(); let result = pipeline::run_chain_folder(&engines,&input,&output,&temp,&plan,&[],false,options.folder,&emit);
             let extract_ms = stage.elapsed().as_secs_f64()*1000.0;
             let cleanup = Instant::now();
             let cleaned = std::fs::remove_dir_all(temp.join(".FourLayerExtractor-engine"));

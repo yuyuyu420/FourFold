@@ -52,6 +52,17 @@ const USE_RAM: usize = 122;
 const DELETE: usize = 123;
 const PARALLEL: usize = 124;
 const START: usize = 125;
+// 必须避开 EXPORT(126) 等命令 ID，否则点击复选框会触发导出日志。
+const FOLDER: usize = 140;
+/// 左栏卡片内宽（卡片 24..604，两侧各留 20）：选项文字必须落在内部，超出会画到卡片外。
+const CARD_INNER_WIDTH: i32 = 540;
+const FOLDER_BOX: [i32; 4] = [44, 282, CARD_INNER_WIDTH, 24];
+/// 左栏“文件与目录”卡片底部的三行：卡片到 408 结束，最后一行必须留出下边距。
+const TEMP_LABEL_Y: i32 = 304;
+const TEMP_ROW_Y: i32 = 324;
+const RAM_ROW_Y: i32 = 360;
+/// 表单控件统一高度（编辑框与按钮同高，形成一条基线）。
+const CONTROL_H: i32 = 32;
 const EXPORT: usize = 126;
 const TOGGLE_THEME: usize = 127;
 const THEME_SYSTEM: usize = 128;
@@ -1247,6 +1258,7 @@ struct App {
     output: HWND,
     temp: HWND,
     use_ram: HWND,
+    folder: HWND,
     ram_state: HWND,
     delete: HWND,
     parallel: HWND,
@@ -1326,6 +1338,7 @@ impl App {
             output: null_mut(),
             temp: null_mut(),
             use_ram: null_mut(),
+            folder: null_mut(),
             ram_state: null_mut(),
             delete: null_mut(),
             parallel: null_mut(),
@@ -1469,7 +1482,7 @@ impl App {
         );
         let appearance = self.button(&self.theme.caption(), TOGGLE_THEME, 916, 30, 40, 40);
         self.initialize_theme_tooltip(appearance);
-        self.button("密码库…", VAULT, 970, 32, 126, 36);
+        self.button("密码库…", VAULT, 970, 30, 126, 40);
 
         self.heading("文件与目录", 44, 124, 260, 26);
         self.muted("外层文件支持多选，也可直接拖入", 44, 158, 420, 22);
@@ -1481,46 +1494,57 @@ impl App {
             44,
             184,
             424,
-            30,
+            CONTROL_H,
         );
-        self.button("选择文件…", CHOOSE_INPUT, 478, 184, 106, 30);
+        self.button("选择文件…", CHOOSE_INPUT, 478, 184, 106, CONTROL_H);
         self.label("解压到", 44, 222, 400, 22);
         self.output = self.control(
             "EDIT",
-            "",
+            &self.settings.output_path,
             WS_TABSTOP | ES_AUTOHSCROLL as u32,
             OUTPUT,
             44,
             246,
             424,
-            30,
+            CONTROL_H,
         );
-        self.button("选择文件夹…", CHOOSE_OUTPUT, 478, 246, 106, 30);
-        self.label("中间临时目录", 44, 284, 400, 22);
+        self.button("选择文件夹…", CHOOSE_OUTPUT, 478, 246, 106, CONTROL_H);
+        self.folder = self.control(
+            "BUTTON",
+            "最终文件放入第三层归档名文件夹（不勾选则直接放输出目录）",
+            WS_TABSTOP | BS_AUTOCHECKBOX as u32,
+            FOLDER,
+            FOLDER_BOX[0],
+            FOLDER_BOX[1],
+            FOLDER_BOX[2],
+            FOLDER_BOX[3],
+        );
+        check(self.folder, self.settings.folder_per_archive);
+        self.label("中间临时目录", 44, TEMP_LABEL_Y, 400, 16);
         self.temp = self.control(
             "EDIT",
             &self.settings.temp_path,
             WS_TABSTOP | ES_AUTOHSCROLL as u32,
             TEMP,
             44,
-            308,
+            TEMP_ROW_Y,
             424,
-            30,
+            CONTROL_H,
         );
-        self.button("选择临时盘…", CHOOSE_TEMP, 478, 308, 106, 30);
+        self.button("选择临时盘…", CHOOSE_TEMP, 478, TEMP_ROW_Y, 106, CONTROL_H);
         self.use_ram = self.control(
             "BUTTON",
             "使用 RAM 盘存放中间文件",
             WS_TABSTOP | BS_AUTOCHECKBOX as u32,
             USE_RAM,
             44,
-            346,
-            420,
+            RAM_ROW_Y + 4,
+            200,
             24,
         );
         check(self.use_ram, self.settings.use_ram_disk);
-        self.ram_state = self.muted("未挂载 RAM 盘 · 自动创建，退出时释放", 44, 377, 426, 20);
-        self.button("RAM 盘…", RAM, 478, 350, 106, 30);
+        self.ram_state = self.muted("未挂载 RAM 盘", 250, RAM_ROW_Y + 6, 220, 20);
+        self.button("RAM 盘…", RAM, 478, RAM_ROW_Y, 106, CONTROL_H);
 
         self.heading("解压层设置", 44, 440, 170, 26);
         self.muted("勾选启用 · 密码可输入或选用预设", 228, 444, 356, 22);
@@ -1528,7 +1552,7 @@ impl App {
         self.muted("解压引擎", 136, 478, 132, 20);
         self.muted("密码 / 预设", 284, 478, 300, 20);
         for i in 0..8 {
-            let y = 504 + i as i32 * 31;
+            let y = 504 + i as i32 * 32;
             self.enabled[i] = self.control(
                 "BUTTON",
                 &format!("第{}层", i + 1),
@@ -1578,6 +1602,7 @@ impl App {
             270,
             24,
         );
+        check(self.delete, self.settings.delete_outer);
         self.label("同时解压", 644, 198, 66, 24);
         self.parallel = self.control(
             "COMBOBOX",
@@ -1594,7 +1619,7 @@ impl App {
         }
         select(self.parallel, self.settings.parallelism - 1);
         self.muted("个文件 · PEA 首层排队", 782, 200, 280, 20);
-        self.start = self.button("开始解压", START, 924, 156, 152, 38);
+        self.start = self.button("开始解压", START, 924, 152, 152, 40);
         self.status = self.label("就绪。解压引擎已内置在程序中。", 644, 234, 432, 38);
         self.progress = self.control("msctls_progress32", "", 0, 0, 644, 280, 432, 8);
         unsafe {
@@ -1652,7 +1677,7 @@ impl App {
                 0,
                 self.theme.colors.text as isize,
             );
-            for (index, (caption, width)) in [("状态", 64), ("外层文件", 128), ("输出文件夹", 218)]
+            for (index, (caption, width)) in [("状态", 64), ("外层文件", 128), ("输出文件夹", 240)]
                 .into_iter()
                 .enumerate()
             {
@@ -1694,6 +1719,7 @@ impl App {
             self.output,
             self.temp,
             self.use_ram,
+            self.folder,
             self.delete,
             self.parallel,
         ]);
@@ -1738,6 +1764,9 @@ impl App {
             self.settings.layer_engines[i] = selection(self.engines[i]) as u8;
         }
         self.settings.use_ram_disk = checked(self.use_ram);
+        self.settings.output_path = text(self.output).trim().to_owned();
+        self.settings.delete_outer = checked(self.delete);
+        self.settings.folder_per_archive = checked(self.folder);
         self.settings.parallelism = selection(self.parallel) + 1;
         self.settings.temp_path = text(self.temp).trim().to_owned();
     }
@@ -2050,6 +2079,7 @@ impl App {
             layers,
             parallelism: self.settings.parallelism,
             delete_outer: checked(self.delete),
+            folder_per_archive: self.settings.folder_per_archive,
             vault_passwords: self
                 .settings
                 .entries
@@ -2125,6 +2155,7 @@ impl App {
                         0,
                     );
                 },
+                WorkerMessage::Event(Event::Bytes { .. } | Event::TaskOutputs { .. } | Event::WorkProgress(_)) => {}
                 WorkerMessage::Event(Event::Task {
                     index,
                     state,
@@ -2250,7 +2281,7 @@ impl App {
                 let _ = writeln!(report, "输入：{}\r", input.display());
             }
         }
-        let _ = write!(report, "输出目录：{}\r\n中间临时目录：{}\r\n使用 RAM 盘：{}；设置大小：{} MB；已创建盘符：{}\r\n并行数：{}；成功后删除原文件：{}\r\n当前状态：{}\r\n", text(self.output), text(self.temp), checked(self.use_ram), self.settings.ram_disk_size_mb, self.owned_drive.as_deref().unwrap_or("无"), selection(self.parallel) + 1, checked(self.delete), text(self.status));
+        let _ = write!(report, "输出目录：{}\r\n中间临时目录：{}\r\n使用 RAM 盘：{}；设置大小：{} MB；已创建盘符：{}\r\n并行数：{}；成功后删除原文件：{}；按第三层归档名建文件夹：{}\r\n当前状态：{}\r\n", text(self.output), text(self.temp), checked(self.use_ram), self.settings.ram_disk_size_mb, self.owned_drive.as_deref().unwrap_or("无"), selection(self.parallel) + 1, checked(self.delete), checked(self.folder), text(self.status));
         for i in 0..8 {
             let _ = write!(
                 report,
@@ -3874,7 +3905,7 @@ mod tests {
             assert_eq!(height, side);
             assert_eq!(x + side, original[0] + original[2]);
             assert!((2 * y + side - 2 * original[1] - original[3]).abs() <= 1);
-            let vault = [px(970), px(32), px(126), px(36)];
+            let vault = [px(970), px(30), px(126), px(40)];
             assert_eq!(vault[0] - x - side, vault[0] - original[0] - original[2]);
             assert!(vault[0] > x + side);
             assert!((2 * y + side - 2 * vault[1] - vault[3]).abs() <= 1);
@@ -3900,6 +3931,28 @@ mod tests {
             theme_button_bounds([px(916), px(30), px(40), px(40)]),
             [739, 22, 36, 36]
         );
+    }
+    #[test]
+    fn left_card_rows_stay_inside_its_card() {
+        let [_, card_y, card_w, card_h] = MAIN_CARDS[0];
+        let card_bottom = card_y + card_h;
+        assert_eq!(CONTROL_H, 32);
+        assert!(TEMP_LABEL_Y >= card_y + 16 && TEMP_LABEL_Y + 16 < TEMP_ROW_Y);
+        assert!(TEMP_ROW_Y > FOLDER_BOX[1] + FOLDER_BOX[3]);
+        assert!(TEMP_ROW_Y + CONTROL_H < RAM_ROW_Y);
+        assert!(RAM_ROW_Y + CONTROL_H <= card_bottom - 16);
+        assert!(250 + 220 <= 44 + card_w - 20);
+    }
+    #[test]
+    fn folder_checkbox_stays_inside_its_card() {
+        let [x, y, w, h] = FOLDER_BOX;
+        let [card_x, card_y, card_w, card_h] = MAIN_CARDS[0];
+        assert!(x >= card_x + 20 && y >= card_y && y + h <= card_y + card_h);
+        assert_eq!(w, CARD_INNER_WIDTH);
+        assert!(x + w <= card_x + card_w - 20);
+        for &[other_x, other_y, other_w, other_h] in &MAIN_CARDS[1..] {
+            assert!(x >= other_x + other_w || x + w <= other_x || y >= other_y + other_h || y + h <= other_y);
+        }
     }
     #[test]
     fn section_cards_fit_their_clients_with_comfortable_gaps() {
