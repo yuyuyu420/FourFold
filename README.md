@@ -47,12 +47,12 @@ Windows 桌面工具，用于处理**四层连续嵌套、带加密**的归档�
 前往 [Releases](https://github.com/yuyuyu420/FourFold/releases/latest) 下载单个 `FourFold-<版本>.exe`：
 
 1. 双击即可运行，无需解压、无需安装。
-2. 首次启动把运行文件释放到 `%LOCALAPPDATA%\FourFold\portable\<版本>\`，之后复用。
+2. 运行文件只在系统临时目录短暂展开，关闭后自动删除；设置退出时写回 `%LOCALAPPDATA%\FourFold\passwords.json`。
 3. 需要环境：Windows 10 1809+ / Windows 11 x64，无需 .NET、Python 或 Rust 运行时。
 
 校验：发布页同时提供 `FourFold-<版本>-sha256.json`（exe 与源码包的 bytes / sha256）。
 
-设置与密码库保存在释放目录，覆盖新版 exe 即可升级，配置不丢。
+覆盖新版 exe 即可升级，密码库与设置从 `%LOCALAPPDATA%\FourFold\passwords.json` 自动带入，不会丢。
 
 ## 使用
 
