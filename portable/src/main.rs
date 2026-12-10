@@ -10,7 +10,9 @@
 //! 缓存模式（KeepRuntime=1）解到 <数据目录>\runtime\<版本> 并保留。
 #![windows_subsystem = "windows"]
 
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -185,11 +187,19 @@ fn clean_stale(root: &Path) {
     }
 }
 
-fn is_ready(dir: &Path) -> bool {
-    let marked = fs::read_to_string(dir.join(READY_MARK))
-        .map(|text| text.trim() == VERSION)
-        .unwrap_or(false);
-    marked && dir.join(EXE_NAME).is_file()
+fn runtime_marker(version: &str, payload: &[u8]) -> String {
+    let mut hasher = DefaultHasher::new();
+    payload.hash(&mut hasher);
+    format!("{version}:{:016x}", hasher.finish())
+}
+
+fn cache_is_ready(marker: Option<&str>, expected: &str, executable_exists: bool) -> bool {
+    marker.map(str::trim) == Some(expected) && executable_exists
+}
+
+fn is_ready(dir: &Path, expected: &str) -> bool {
+    let marker = fs::read_to_string(dir.join(READY_MARK)).ok();
+    cache_is_ready(marker.as_deref(), expected, dir.join(EXE_NAME).is_file())
 }
 
 fn extract(dest: &Path) -> std::io::Result<()> {
@@ -259,12 +269,13 @@ fn main() {
     clean_stale(&runtime_root);
     let dir = runtime_root.join(VERSION);
 
-    if !(cache_ok && is_ready(&dir)) {
+    let marker = runtime_marker(VERSION, PAYLOAD);
+    if !(cache_ok && is_ready(&dir, &marker)) {
         let _ = fs::remove_dir_all(&dir);
         if extract(&dir).is_err() {
             return;
         }
-        let _ = fs::write(dir.join(READY_MARK), VERSION);
+        let _ = fs::write(dir.join(READY_MARK), &marker);
     }
 
     let exe = dir.join(EXE_NAME);
@@ -293,5 +304,57 @@ fn main() {
             sleep(Duration::from_millis(200));
         }
         let _ = fs::remove_dir(&temp_root());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cache_is_ready, runtime_marker};
+
+    const VERSION: &str = "2.4.5";
+    const PAYLOAD: &[u8] = b"runtime build A";
+
+    #[test]
+    fn legacy_version_only_marker_requires_refresh() {
+        let expected = runtime_marker(VERSION, PAYLOAD);
+        assert!(!cache_is_ready(Some(VERSION), &expected, true));
+    }
+
+    #[test]
+    fn same_version_changed_payload_requires_refresh() {
+        let cached = runtime_marker(VERSION, PAYLOAD);
+        let expected = runtime_marker(VERSION, b"runtime build B");
+        assert!(!cache_is_ready(Some(&cached), &expected, true));
+    }
+
+    #[test]
+    fn matching_version_and_payload_reuses_runtime() {
+        let cached = runtime_marker(VERSION, PAYLOAD);
+        let expected = runtime_marker(VERSION, PAYLOAD);
+        assert!(cache_is_ready(Some(&cached), &expected, true));
+        assert!(cache_is_ready(
+            Some(&format!("{cached}\r\n")),
+            &expected,
+            true
+        ));
+    }
+
+    #[test]
+    fn matching_marker_without_executable_requires_refresh() {
+        let expected = runtime_marker(VERSION, PAYLOAD);
+        assert!(!cache_is_ready(Some(&expected), &expected, false));
+    }
+
+    #[test]
+    fn different_version_requires_refresh() {
+        let cached = runtime_marker("2.4.4", PAYLOAD);
+        let expected = runtime_marker(VERSION, PAYLOAD);
+        assert!(!cache_is_ready(Some(&cached), &expected, true));
+    }
+
+    #[test]
+    fn missing_marker_requires_refresh() {
+        let expected = runtime_marker(VERSION, PAYLOAD);
+        assert!(!cache_is_ready(None, &expected, true));
     }
 }

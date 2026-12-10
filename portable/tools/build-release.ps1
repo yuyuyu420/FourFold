@@ -41,7 +41,10 @@ $archive = [IO.Compression.ZipFile]::Open($payloadTemp, [IO.Compression.ZipArchi
 try {
     foreach ($item in @('FourFold.exe', 'flutter_windows.dll', 'fourlayer_native.dll', 'native_assets.json', 'data')) {
         $path = Join-Path $runtime $item
-        if (-not (Test-Path $path)) { throw "Missing runtime file: $item" }
+        if (-not (Test-Path $path)) {
+            if ($item -eq 'native_assets.json') { continue }
+            throw "Missing runtime file: $item"
+        }
         $files = if (Test-Path $path -PathType Container) { Get-ChildItem $path -Recurse -File } else { Get-Item $path }
         foreach ($file in $files) {
             $relative = [IO.Path]::GetRelativePath($runtime, $file.FullName).Replace('\', '/')

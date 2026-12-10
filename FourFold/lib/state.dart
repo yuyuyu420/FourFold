@@ -180,7 +180,12 @@ class AppState extends ChangeNotifier {
     return common;
   }
 
-  String input = '';
+  List<String> _inputs = [];
+  List<String> get inputs => List.unmodifiable(_inputs);
+  String get input => _inputs.isEmpty ? '' : _inputs.first;
+  set input(String value) => _inputs = value.isEmpty ? [] : [value];
+  String get inputText =>
+      _inputs.length <= 1 ? input : '已选择 ${_inputs.length} 个文件 · $input';
   String temp = '';
   String get effectiveTemp => temp.trim().isEmpty ? output : temp;
   bool deleteOuter = false;
@@ -569,8 +574,10 @@ class AppState extends ChangeNotifier {
     return _diagnostics.redact(path);
   }
 
-  void setInput(String value) {
-    input = value;
+  void setInput(String value) => setInputs(value.isEmpty ? [] : [value]);
+
+  void setInputs(Iterable<String> values) {
+    _inputs = values.where((path) => path.isNotEmpty).toSet().toList();
     notifyListeners();
   }
 
@@ -646,7 +653,12 @@ class AppState extends ChangeNotifier {
       ..writeln('FourFold $version 诊断报告')
       ..writeln('配置文件：${settingsPath.isEmpty ? '（原生未返回路径）' : settingsPath}')
       ..writeln('配置目录：$configDir')
-      ..writeln('外层文件：$input')
+      ..writeln(_inputs.length <= 1
+          ? '外层文件：$input'
+          : '外层文件（${_inputs.length} 个）：')
+      ..writeAll(_inputs.length > 1
+          ? _inputs.map((path) => '  $path\n')
+          : const <String>[] )
       ..writeln('输出目录：$output')
       ..writeln('输出模式：${automaticOutput ? '自动跟随输入父目录' : '手动指定'}')
       ..writeln('临时目录设置：${temp.trim().isEmpty ? '（自动）' : temp}')
@@ -726,6 +738,25 @@ class AppState extends ChangeNotifier {
     await _saveFailureLog();
   }
 
+  Map<String, dynamic> buildRequest() => <String, dynamic>{
+    'inputs': List<String>.of(_inputs),
+    'output': output,
+    'temp': effectiveTemp,
+    'parallelism': parallel,
+    'delete_outer': deleteOuter,
+    'folder_per_archive': folderPerArchive,
+    'vault': presets.map((p) => p['Password'] as String? ?? '').toList(),
+    'layers': layers
+        .map(
+          (l) => <String, dynamic>{
+            'enabled': l.enabled,
+            'engine': l.engine,
+            'password': l.password,
+          },
+        )
+        .toList(),
+  };
+
   Future<void> start() async {
     final problem = validate();
     if (problem != null) {
@@ -756,24 +787,7 @@ class AppState extends ChangeNotifier {
     _speedBytes = 0;
     busy = true;
     status = '正在启动…';
-    final request = <String, dynamic>{
-      'inputs': [input],
-      'output': output,
-      'temp': effectiveTemp,
-      'parallelism': parallel,
-      'delete_outer': deleteOuter,
-      'folder_per_archive': folderPerArchive,
-      'vault': presets.map((p) => p['Password'] as String? ?? '').toList(),
-      'layers': layers
-          .map(
-            (l) => <String, dynamic>{
-              'enabled': l.enabled,
-              'engine': l.engine,
-              'password': l.password,
-            },
-          )
-          .toList(),
-    };
+    final request = buildRequest();
     try {
       final id = core?.start(request) ?? 0;
       if (id == 0) {
@@ -781,7 +795,7 @@ class AppState extends ChangeNotifier {
         return;
       }
       jobId = id;
-      log('开始解压：$input', important: true);
+      log('开始解压：${_inputs.length} 个文件', important: true);
       _poller?.cancel();
       _poller = Timer.periodic(
         const Duration(milliseconds: 120),

@@ -9,8 +9,9 @@ import '../theme.dart';
 import '../widgets.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.state, required this.onThemeChanged});
+  const HomePage({super.key, required this.state, required this.onThemeChanged, this.pathPicker});
 
+  final Future<Map<String, dynamic>> Function(String kind, String initial)? pathPicker;
   final AppState state;
   final ValueChanged<ThemeMode> onThemeChanged;
 
@@ -162,7 +163,7 @@ class _HomePageState extends State<HomePage> {
           FormRow(
             label: '外层文件',
             child: MacField(
-              value: s.input.isEmpty ? '' : s.input,
+              value: s.inputText,
               hint: '选择 .enc / .zip / .7z 等外层文件',
               prefixIcon: Icons.insert_drive_file_outlined,
               trailing: MacButton(label: '选择…', height: 26, onPressed: _pickInput),
@@ -603,15 +604,21 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _pickInput() async {
     final initial = s.input.isEmpty ? '' : File(s.input).parent.path;
-    final result = await pickPathAsync('file', initial: initial);
+    final result = await (widget.pathPicker?.call('files', initial) ??
+        pickPathAsync('files', initial: initial));
+    if (!mounted) return;
     final error = result['error'];
     if (error != null) {
       setState(() => s.log('打开文件对话框失败：$error'));
       return;
     }
-    final path = result['path'];
-    if (path is! String || path.isEmpty) return;
-    setState(() => s.setInput(path));
+    final paths = result['paths'];
+    final single = result['path'];
+    final selected = paths is List
+        ? paths.whereType<String>().where((path) => path.isNotEmpty).toList()
+        : single is String && single.isNotEmpty ? [single] : <String>[];
+    if (selected.isEmpty) return;
+    setState(() => s.setInputs(selected));
   }
 
   Future<void> _pickOutput() async {

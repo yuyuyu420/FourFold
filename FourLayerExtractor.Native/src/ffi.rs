@@ -223,15 +223,27 @@ pub extern "C" fn fl_open_path(path: *const c_char) -> *mut c_char {
     }
 }
 
-/// 原生文件对话框：kind = file | folder | save。
+fn picker_response(kind: &str, paths: Option<Vec<String>>) -> Value {
+    match paths {
+        Some(paths) if !paths.is_empty() => {
+            if kind == "files" {
+                json!({ "path": paths[0], "paths": paths })
+            } else {
+                json!({ "path": paths[0] })
+            }
+        }
+        _ => json!({ "cancelled": true }),
+    }
+}
+
+/// 原生文件对话框：kind = file | files | folder | save。
 #[no_mangle]
 pub extern "C" fn fl_pick(kind: *const c_char, initial: *const c_char, suggested: *const c_char) -> *mut c_char {
     let kind = unsafe { from_c(kind) };
     let initial = unsafe { from_c(initial) };
     let suggested = unsafe { from_c(suggested) };
-    match crate::picker::pick(&kind, &initial, &suggested) {
-        Ok(Some(path)) => to_c(json!({ "path": path }).to_string()),
-        Ok(None) => to_c(json!({ "cancelled": true }).to_string()),
+    match crate::picker::pick_paths(&kind, &initial, &suggested) {
+        Ok(paths) => to_c(picker_response(&kind, paths).to_string()),
         Err(e) => error(format!("{e:#}")),
     }
 }
@@ -352,6 +364,43 @@ pub unsafe extern "C" fn fl_free(text: *mut c_char) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_files_response_preserves_all_paths_in_order_and_first_path() {
+        let paths = vec![
+            r"D:\输入\z-last.fixture".to_owned(),
+            r"D:\输入\中文；😀.fixture".to_owned(),
+            r"D:\输入\a-first.fixture".to_owned(),
+        ];
+        let response = picker_response("files", Some(paths.clone()));
+        let encoded = to_c(response.to_string());
+        let decoded: Value = unsafe {
+            let text = from_c(encoded);
+            drop(CString::from_raw(encoded));
+            serde_json::from_str(&text).unwrap()
+        };
+        assert_eq!(decoded, json!({ "paths": paths, "path": paths[0] }));
+    }
+
+    #[test]
+    fn picker_single_path_responses_preserve_legacy_shape() {
+        let path = r"D:\输入\中文；😀.fixture".to_owned();
+        for kind in ["file", "folder", "save", ""] {
+            assert_eq!(
+                picker_response(kind, Some(vec![path.clone()])),
+                json!({ "path": path }),
+                "{kind}",
+            );
+        }
+    }
+
+    #[test]
+    fn picker_cancelled_and_empty_results_preserve_legacy_shape() {
+        for kind in ["file", "files", "folder", "save", ""] {
+            assert_eq!(picker_response(kind, None), json!({ "cancelled": true }), "{kind}");
+            assert_eq!(picker_response(kind, Some(Vec::new())), json!({ "cancelled": true }), "{kind}");
+        }
+    }
 
     #[test]
     fn task_outputs_preserve_paths_and_survive_progress_flood() {

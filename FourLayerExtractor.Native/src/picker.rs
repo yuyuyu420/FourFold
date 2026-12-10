@@ -9,7 +9,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::{
     FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, IShellItem,
-    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST,
+    IShellItemArray, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT,
+    FOS_PATHMUSTEXIST,
     FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -57,8 +58,13 @@ unsafe fn owner() -> HWND {
     HWND::default()
 }
 
-/// kind: "file" | "folder" | "save"。
+/// 返回首个所选路径，保留单路径调用接口。
 pub fn pick(kind: &str, initial: &str, suggested: &str) -> Result<Option<String>> {
+    Ok(pick_paths(kind, initial, suggested)?.and_then(|paths| paths.into_iter().next()))
+}
+
+/// kind: "file" | "files" | "folder" | "save"。
+pub fn pick_paths(kind: &str, initial: &str, suggested: &str) -> Result<Option<Vec<String>>> {
     unsafe {
         let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         if initialized == RPC_E_CHANGED_MODE {
@@ -66,7 +72,7 @@ pub fn pick(kind: &str, initial: &str, suggested: &str) -> Result<Option<String>
                 (kind.to_owned(), initial.to_owned(), suggested.to_owned());
             let worker = thread::Builder::new()
                 .name("fourfold-picker-sta".into())
-                .spawn(move || pick(&kind, &initial, &suggested))
+                .spawn(move || pick_paths(&kind, &initial, &suggested))
                 .context("启动文件对话框 STA 线程失败")?;
             let handles = [HANDLE(worker.as_raw_handle())];
             loop {
@@ -111,6 +117,11 @@ unsafe fn create_dialog(kind: &str, initial: &str, suggested: &str) -> Result<IF
     };
     let mut options = dialog.GetOptions().context("读取对话框选项失败")?;
     options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
+    if kind == "files" {
+        options |= FOS_ALLOWMULTISELECT;
+    } else {
+        options &= !FOS_ALLOWMULTISELECT;
+    }
     if folder {
         options |= FOS_PICKFOLDERS;
     } else if save {
@@ -138,7 +149,17 @@ unsafe fn create_dialog(kind: &str, initial: &str, suggested: &str) -> Result<IF
     Ok(dialog)
 }
 
-unsafe fn pick_inner(kind: &str, initial: &str, suggested: &str) -> Result<Option<String>> {
+unsafe fn result_paths(items: &IShellItemArray) -> Result<Vec<String>> {
+    let count = items.GetCount().context("读取所选文件数量失败")?;
+    (0..count)
+        .map(|index| {
+            let item = items.GetItemAt(index).context("读取所选文件失败")?;
+            display_name(&item)
+        })
+        .collect()
+}
+
+unsafe fn pick_inner(kind: &str, initial: &str, suggested: &str) -> Result<Option<Vec<String>>> {
     let dialog = create_dialog(kind, initial, suggested)?;
     if let Err(error) = dialog.Show(owner()) {
         if error.code().0 == 0x8007_04C7u32 as i32 {
@@ -146,12 +167,19 @@ unsafe fn pick_inner(kind: &str, initial: &str, suggested: &str) -> Result<Optio
         }
         return Err(anyhow!("打开文件对话框失败：{error}"));
     }
-    let item = dialog.GetResult().context("读取对话框结果失败")?;
-    let path = display_name(&item)?;
-    if path.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(path))
+    let paths = if kind == "files" {
+        let open: IFileOpenDialog = dialog.cast().context("读取打开对话框接口失败")?;
+        let items = open.GetResults().context("读取对话框结果失败")?;
+        result_paths(&items)?
+    } else {
+        let item = dialog.GetResult().context("读取对话框结果失败")?;
+        let path = display_name(&item)?;
+        if path.is_empty() {
+            return Ok(None);
+        }
+        vec![path]
+    };
+    Ok((!paths.is_empty()).then_some(paths))
 }
 
 #[cfg(test)]
@@ -163,18 +191,19 @@ mod tests {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
-            .join(".task-artifacts/fourfold-245-io/fixtures")
+            .join(".task-artifacts/fourfold-multiselect/native/fixtures")
             .join(format!("初始目录 😀-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
             let _apartment = Apartment;
-            for kind in ["file", "folder", "save"] {
+            for kind in ["file", "files", "folder", "save"] {
                 let dialog = create_dialog(kind, root.to_str().unwrap(), "建议 😀.json").unwrap();
                 let options = dialog.GetOptions().unwrap();
                 assert!(options.contains(FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST));
                 assert_eq!(options.contains(FOS_PICKFOLDERS), kind == "folder");
-                if kind == "file" {
+                assert_eq!(options.contains(FOS_ALLOWMULTISELECT), kind == "files");
+                if matches!(kind, "file" | "files") {
                     assert!(options.contains(FOS_FILEMUSTEXIST));
                 }
                 if kind == "save" {
@@ -186,6 +215,57 @@ mod tests {
                 assert_eq!(suggested.0.to_string().unwrap(), "建议 😀.json");
                 println!("{kind}: Unicode folder and suggested name retained; options={options:?}");
             }
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn shell_result_array_preserves_selection_order_and_unicode_paths() {
+        use windows::Win32::UI::Shell::{
+            Common::ITEMIDLIST, SHCreateItemFromParsingName, SHCreateShellItemArrayFromIDLists,
+            SHGetIDListFromObject,
+        };
+
+        struct ShellIdList(*mut ITEMIDLIST);
+        impl Drop for ShellIdList {
+            fn drop(&mut self) {
+                unsafe { CoTaskMemFree(Some(self.0.cast())) };
+            }
+        }
+
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join(".task-artifacts/fourfold-multiselect/native/fixtures")
+            .join(format!("结果顺序 😀-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let expected: Vec<_> = ["z-last.fixture", "中文；😀.fixture", "a-first.fixture"]
+            .iter()
+            .map(|name| root.join(name).to_str().unwrap().replace('/', "\\"))
+            .collect();
+        for path in &expected {
+            std::fs::write(path, []).unwrap();
+        }
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            let _apartment = Apartment;
+            let id_lists: Vec<_> = expected
+                .iter()
+                .map(|path| {
+                    let name = wide(path);
+                    let item: IShellItem =
+                        SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None)
+                            .unwrap_or_else(|error| panic!("parse {path:?}: {error}"));
+                    ShellIdList(SHGetIDListFromObject(&item).unwrap())
+                })
+                .collect();
+            let pointers: Vec<_> = id_lists.iter().map(|item| item.0.cast_const()).collect();
+            let items = SHCreateShellItemArrayFromIDLists(&pointers).unwrap();
+            assert_eq!(result_paths(&items).unwrap(), expected);
+            println!(
+                "Shell array retained {} paths in selection order: {expected:?}",
+                expected.len()
+            );
         }
         std::fs::remove_dir_all(root).unwrap();
     }
