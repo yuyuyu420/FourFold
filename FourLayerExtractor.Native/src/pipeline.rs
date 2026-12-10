@@ -1391,6 +1391,7 @@ fn extract_layer(
                                 }
                             }
                         });
+                    crypto::scrub_plaintext(&payload);
                     let _ = fs::remove_file(payload);
                     result
                 }

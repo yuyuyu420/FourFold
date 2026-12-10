@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'theme.dart';
@@ -43,7 +43,7 @@ class SectionCard extends StatelessWidget {
                 Expanded(child: Text(subtitle!, style: context.texts.bodySmall, overflow: TextOverflow.ellipsis)),
               ] else
                 const Spacer(),
-              if (trailing != null) trailing!,
+              ?trailing,
             ],
           ),
           const SizedBox(height: 14),

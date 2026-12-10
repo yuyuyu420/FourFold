@@ -165,10 +165,23 @@ fn clean_stale(root: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy() == VERSION {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == VERSION {
             continue;
         }
-        let _ = fs::remove_dir_all(entry.path());
+        let path = entry.path();
+        let trash = root.join(format!(".trash-{name}"));
+        let _ = fs::remove_dir_all(&trash);
+        // 改名成功说明没有进程占着它；改名失败通常意味着旧实例还在用，跳过。
+        if fs::rename(&path, &trash).is_err() {
+            continue;
+        }
+        for _ in 0..5 {
+            if fs::remove_dir_all(&trash).is_ok() {
+                break;
+            }
+            sleep(Duration::from_millis(80));
+        }
     }
 }
 

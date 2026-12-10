@@ -203,7 +203,7 @@ pub fn save(settings: &Settings, path: &Path) -> Result<()> {
     match write_atomic(settings, path) {
         Ok(()) => Ok(()),
         Err(error) => {
-            let fallback = fallback_path();
+            let fallback = app_path();
             if fallback == path
                 || !error
                     .chain()

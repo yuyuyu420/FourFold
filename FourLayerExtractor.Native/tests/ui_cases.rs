@@ -132,6 +132,8 @@ fn full_legacy_schema_preserves_password_codepoints_and_user_choices() {
     assert!(settings.use_ram_disk);
     assert_eq!(settings.ram_disk_size_mb, 8192);
     assert_eq!(settings.pea_zip_form, 17);
+    // 旧版密码库没有该字段时保持原行为：按第三层归档名新建文件夹。
+    assert!(settings.folder_per_archive);
     vault::save(&settings, &active).unwrap();
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(&active).unwrap()).unwrap();
     assert_eq!(saved, serde_json::to_value(&settings).unwrap());
@@ -139,7 +141,8 @@ fn full_legacy_schema_preserves_password_codepoints_and_user_choices() {
     assert_eq!(saved["LastPasswords"][0], password);
     assert_eq!(saved["TempPath"], "R:\\临时 目录😀");
     assert_eq!(saved["Parallelism"], 4);
-    assert_eq!(saved.as_object().unwrap().len(), 10);
+    assert_eq!(saved["FolderPerArchive"], true);
+    assert_eq!(saved.as_object().unwrap().len(), 11);
     assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 1);
 }
 
@@ -162,7 +165,7 @@ fn inaccessible_portable_parent_uses_localappdata_and_preserves_bad_fallback() {
     let base = scratch.0.join("blocked-base");
     fs::write(&base, "parent is a file").unwrap();
     let (mut settings, active) = vault::load(&base).unwrap();
-    assert_eq!(active, scratch.0.join("FourLayerExtractor/passwords.json"));
+    assert_eq!(active, scratch.0.join("FourFold/passwords.json"));
     settings.parallelism = 3;
     vault::save(&settings, &base.join("passwords.json")).unwrap();
     let (restored, _) = vault::load(&base).unwrap();

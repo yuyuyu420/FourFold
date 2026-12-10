@@ -9,13 +9,18 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
 };
 
 const HEADER_SIZE: usize = 8;
 const SALT_SIZE: usize = 32;
 const CHECK_SIZE: usize = 32;
 const MAC_SIZE: usize = 32;
-const BUFFER_SIZE: usize = 1 << 20;
+const SEGMENT_SIZE: usize = 8 << 20;
+const MAX_WORKERS: usize = 16;
+const PIPELINE_BUFFERS: usize = 3;
 
 pub fn is_paranoia(path: &Path) -> bool {
     let mut header = [0; HEADER_SIZE];
@@ -26,11 +31,53 @@ pub fn is_paranoia(path: &Path) -> bool {
         && matches!(header[5], 3 | 4)
 }
 
+/// 擦除明文临时文件的首尾各 1 MiB 后再由调用方删除。
+///
+/// 外部 7z / PEA 引擎以独立进程按路径读取，无法在解包期间持有删除句柄
+/// （会造成共享冲突），所以在解包结束后先把文件头尾抹掉，再 unlink，
+/// 让常见的文件恢复工具无法还原完整内容。
+pub fn scrub_plaintext(path: &Path) {
+    use std::io::{Seek, SeekFrom, Write};
+    const CHUNK: usize = 1 << 20;
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return;
+    };
+    let length = metadata.len();
+    if length == 0 {
+        return;
+    }
+    let Ok(mut file) = std::fs::OpenOptions::new().write(true).open(path) else {
+        return;
+    };
+    let zeros = vec![0u8; CHUNK.min(length as usize)];
+    for offset in [0u64, length.saturating_sub(CHUNK as u64)] {
+        let size = CHUNK.min((length - offset) as usize);
+        if file.seek(SeekFrom::Start(offset)).is_err() {
+            continue;
+        }
+        if file.write_all(&zeros[..size]).is_ok() {
+            let _ = file.flush();
+        }
+    }
+}
+
 pub fn decrypt_to_file(
     input: &Path,
     password: &str,
     output: &Path,
     log: &(dyn Fn(&str) + Sync),
+) -> Result<()> {
+    decrypt_to_file_with_progress(input, password, output, log, None)
+}
+
+/// 与 decrypt_to_file 相同，但每写出约 64 MiB 或每 120 ms 回调一次增量字节数，
+/// 供界面显示实时解密速度。回调在写盘线程上调用，必须可跨线程。
+pub fn decrypt_to_file_with_progress(
+    input: &Path,
+    password: &str,
+    output: &Path,
+    log: &(dyn Fn(&str) + Sync),
+    progress: Option<Arc<dyn Fn(u64) + Send + Sync>>,
 ) -> Result<()> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -38,6 +85,7 @@ pub fn decrypt_to_file(
     {
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(1);
+        options.custom_flags(0x0800_0000);
     }
     let mut input = options
         .open(input)
@@ -92,45 +140,142 @@ pub fn decrypt_to_file(
         b"nonceInfo",
         nonce_size,
     );
-    let mut cipher = match header[6] {
-        0 => CtrCipher::Aes(Ctr::<Aes256>::new(&key, &nonce)?),
-        _ => CtrCipher::Blowfish(Box::new(Ctr::<Blowfish>::new(&key, &nonce)?)),
-    };
+    let algorithm = header[6];
+    let block_size = nonce_size as u64;
     let mut hasher = blake3::Hasher::new_keyed(mac_key.as_slice().try_into().unwrap());
     hasher.update(&nonce);
     hasher.update(&header);
     hasher.update(&salt);
 
-    let mut pending = PendingOutput::new(output)?;
-    let mut remaining = total_length - (HEADER_SIZE + SALT_SIZE + MAC_SIZE) as u64;
-    let mut buffer = vec![0; BUFFER_SIZE];
-    let mut check = [0; CHECK_SIZE];
-    let mut check_filled = 0;
-    while remaining > 0 {
-        let wanted = remaining.min(buffer.len() as u64) as usize;
-        let bytes = &mut buffer[..wanted];
-        input.read_exact(bytes).context("加密文件被截断")?;
-        hasher.update(bytes);
-        cipher.apply(bytes);
-        let consumed = (CHECK_SIZE - check_filled).min(wanted);
-        if consumed > 0 {
-            check[check_filled..check_filled + consumed].copy_from_slice(&bytes[..consumed]);
-            check_filled += consumed;
-            if check_filled == CHECK_SIZE
-                && !check
-                    .iter()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-            {
-                bail!("密码不正确（快速校验未通过）。");
+    let pending = PendingOutput::new(
+        output,
+        total_length - (HEADER_SIZE + SALT_SIZE + CHECK_SIZE + MAC_SIZE) as u64,
+    )?;
+    let data_length = total_length - (HEADER_SIZE + SALT_SIZE + MAC_SIZE) as u64;
+    let workers = thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .clamp(1, MAX_WORKERS);
+    let buffer_size = SEGMENT_SIZE * workers;
+    // 三段流水线：读盘线程 -> 校验/解密线程(本线程) -> 写盘线程。
+    // 缓冲区在三条线程间循环使用，读、算、写互不阻塞。
+    let (free_tx, free_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    for _ in 0..PIPELINE_BUFFERS {
+        free_tx.send(vec![0u8; buffer_size])?;
+    }
+    let (read_tx, read_rx) = std::sync::mpsc::sync_channel::<(Vec<u8>, usize)>(1);
+    let (work_tx, work_rx) = std::sync::mpsc::sync_channel::<(Vec<u8>, usize, usize)>(1);
+    let writer_free = free_tx.clone();
+    let writer = thread::spawn(move || {
+        let mut pending = pending;
+        let mut last = Instant::now();
+        let mut accrued = 0u64;
+        let result = (|| -> Result<()> {
+            for (buffer, start, end) in work_rx {
+                pending.write_all(&buffer[start..end])?;
+                if let Some(callback) = &progress {
+                    accrued += (end - start) as u64;
+                    if last.elapsed() >= Duration::from_millis(120) || accrued >= 64 << 20 {
+                        let delta = std::mem::take(&mut accrued);
+                        last = Instant::now();
+                        callback(delta);
+                    }
+                }
+                let _ = writer_free.send(buffer);
+            }
+            if let Some(callback) = &progress {
+                if accrued > 0 {
+                    callback(std::mem::take(&mut accrued));
+                }
+            }
+            Ok(())
+        })();
+        (result, pending)
+    });
+    let reader = thread::spawn(move || -> Result<[u8; MAC_SIZE]> {
+        let mut remaining = data_length;
+        while remaining > 0 {
+            let mut buffer = match free_rx.recv() {
+                Ok(buffer) => buffer,
+                Err(_) => break,
+            };
+            let wanted = (remaining as usize).min(buffer.len());
+            input
+                .read_exact(&mut buffer[..wanted])
+                .context("加密文件被截断")?;
+            remaining -= wanted as u64;
+            if read_tx.send((buffer, wanted)).is_err() {
+                break;
             }
         }
-        pending.write_all(&bytes[consumed..])?;
-        remaining -= wanted as u64;
+        let mut mac = [0; MAC_SIZE];
+        input
+            .read_exact(&mut mac)
+            .context("加密文件校验码被截断")?;
+        Ok(mac)
+    });
+    let mut check = [0; CHECK_SIZE];
+    let mut check_filled = 0usize;
+    let mut skip = CHECK_SIZE as u64;
+    let mut offset = 0u64;
+    let mut streaming: Result<()> = Ok(());
+    while let Ok((mut buffer, wanted)) = read_rx.recv() {
+        let outcome = (|| -> Result<()> {
+            let chunk = &mut buffer[..wanted];
+            if chunk.len() >= 1 << 20 {
+                hasher.update_rayon(chunk);
+            } else {
+                hasher.update(chunk);
+            }
+            let segments = chunk.len().div_ceil(SEGMENT_SIZE);
+            let ciphers = (0..segments)
+                .map(|index| {
+                    cipher_at(
+                        algorithm,
+                        &key,
+                        &nonce,
+                        offset / block_size + (index * SEGMENT_SIZE) as u64 / block_size,
+                    )
+                })
+                .collect::<Result<Vec<_>>>()?;
+            thread::scope(|scope| {
+                for (segment, mut cipher) in chunk.chunks_mut(SEGMENT_SIZE).zip(ciphers) {
+                    scope.spawn(move || cipher.apply(segment));
+                }
+            });
+            if check_filled < CHECK_SIZE {
+                let consumed = (CHECK_SIZE - check_filled).min(wanted);
+                check[check_filled..check_filled + consumed].copy_from_slice(&chunk[..consumed]);
+                check_filled += consumed;
+                if check_filled == CHECK_SIZE
+                    && !check
+                        .iter()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                {
+                    bail!("密码不正确（快速校验未通过）。");
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = outcome {
+            streaming = Err(error);
+            break;
+        }
+        let skipped = skip.min(wanted as u64) as usize;
+        skip -= skipped as u64;
+        if work_tx.send((buffer, skipped, wanted)).is_err() {
+            break;
+        }
+        offset += wanted as u64;
     }
-    let mut stored_mac = [0; MAC_SIZE];
-    input
-        .read_exact(&mut stored_mac)
-        .context("加密文件校验码被截断")?;
+    drop(work_tx);
+    drop(read_rx);
+    let (writer_result, pending) = writer.join().map_err(|_| anyhow!("写盘线程异常"))?;
+    writer_result?;
+    let stored_mac = reader.join().map_err(|_| anyhow!("读取线程异常"))??;
+    if let Err(error) = streaming {
+        return Err(error);
+    }
     let computed = hasher.finalize();
     let difference = computed
         .as_bytes()
@@ -143,7 +288,6 @@ pub fn decrypt_to_file(
     if check_filled != CHECK_SIZE {
         bail!("加密文件不完整。");
     }
-    drop(input);
     pending.commit(output)?;
     log("Paranoia 校验通过，已还原内部 ZIP 归档。");
     Ok(())
@@ -274,6 +418,28 @@ impl<C: BlockEncrypt + KeyInit> Ctr<C> {
         })
     }
 
+    /// Builds a keystream state positioned at an absolute 64-bit block offset.
+    fn at(key: &[u8], nonce: &[u8], block: u64) -> Result<Self> {
+        let mut state = Self::new(key, nonce)?;
+        state.seek_blocks(block);
+        Ok(state)
+    }
+
+    /// Advances the big-endian counter by `blocks` blocks.
+    fn seek_blocks(&mut self, mut blocks: u64) {
+        let mut carry = 0u16;
+        for byte in self.counter.iter_mut().rev() {
+            let sum = u16::from(*byte) + (blocks & 0xff) as u16 + carry;
+            *byte = sum as u8;
+            carry = sum >> 8;
+            blocks >>= 8;
+            if blocks == 0 && carry == 0 {
+                break;
+            }
+        }
+        self.used = self.counter.len();
+    }
+
     fn apply(&mut self, mut data: &mut [u8]) {
         let block_size = self.counter.len();
         if self.used < block_size {
@@ -323,6 +489,13 @@ enum CtrCipher {
     Blowfish(Box<Ctr<Blowfish>>),
 }
 
+fn cipher_at(algorithm: u8, key: &[u8], nonce: &[u8], block: u64) -> Result<CtrCipher> {
+    Ok(match algorithm {
+        0 => CtrCipher::Aes(Ctr::<Aes256>::at(key, nonce, block)?),
+        _ => CtrCipher::Blowfish(Box::new(Ctr::<Blowfish>::at(key, nonce, block)?)),
+    })
+}
+
 impl CtrCipher {
     fn apply(&mut self, bytes: &mut [u8]) {
         match self {
@@ -336,10 +509,11 @@ struct PendingOutput {
     path: PathBuf,
     file: Option<File>,
     committed: bool,
+    written: u64,
 }
 
 impl PendingOutput {
-    fn new(output: &Path) -> Result<Self> {
+    fn new(output: &Path, expected: u64) -> Result<Self> {
         let mut name = output
             .file_name()
             .context("输出路径缺少文件名")?
@@ -353,13 +527,22 @@ impl PendingOutput {
             use std::os::windows::fs::OpenOptionsExt;
             options.share_mode(0);
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // FILE_FLAG_SEQUENTIAL_SCAN：一次性顺序写，提示系统提前回收缓存。
+            options.custom_flags(0x0800_0000);
+        }
         let file = options
             .open(&path)
             .with_context(|| format!("创建待校验输出：{}", output.display()))?;
+        // 预分配最终长度，避免 NTFS 在写入过程中反复扩展文件。
+        let _ = file.set_len(expected);
         Ok(Self {
             path,
             file: Some(file),
             committed: false,
+            written: 0,
         })
     }
 
@@ -368,15 +551,17 @@ impl PendingOutput {
             .as_mut()
             .unwrap()
             .write_all(bytes)
-            .context("写入待校验归档")
+            .context("写入待校验归档")?;
+        self.written += bytes.len() as u64;
+        Ok(())
     }
 
     fn commit(mut self, output: &Path) -> Result<()> {
-        self.file
-            .as_mut()
-            .unwrap()
-            .flush()
-            .context("刷新已校验归档")?;
+        {
+            let file = self.file.as_mut().unwrap();
+            let _ = file.set_len(self.written);
+            file.flush().context("刷新已校验归档")?;
+        }
         drop(self.file.take());
         fs::rename(&self.path, output)
             .with_context(|| format!("保存已校验归档：{}", output.display()))?;
@@ -568,5 +753,24 @@ mod tests {
                 "897C2932E8019E1B0453E4498492B056C7799FA99A6F519D7906CADE412956E5"
             ),
         );
+    }
+
+    #[test]
+    fn ctr_seek_matches_sequential_stream() {
+        let key: Vec<u8> = (0..56).map(|index| index as u8).collect();
+        let nonce: Vec<u8> = (0..8).map(|index| index as u8).collect();
+        let mut whole = vec![0u8; 8 * 9 + 3];
+        Ctr::<Blowfish>::new(&key, &nonce)
+            .unwrap()
+            .apply(&mut whole);
+        for block in 0..9u64 {
+            let end = ((block + 1) as usize * 8).min(whole.len());
+            let start = block as usize * 8;
+            let mut part = vec![0u8; end - start];
+            Ctr::<Blowfish>::at(&key, &nonce, block)
+                .unwrap()
+                .apply(&mut part);
+            assert_eq!(part, whole[start..end], "block {block}");
+        }
     }
 }
