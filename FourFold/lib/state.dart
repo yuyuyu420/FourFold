@@ -87,9 +87,11 @@ class AppState extends ChangeNotifier {
   static const engineLabels = <int, String>{0: '自动', 1: 'PEA', 2: '7-Zip', 3: 'Paranoia'};
   static const parallelOptions = <int, String>{1: '1', 2: '2', 3: '3', 4: '4'};
 
-  String get version => core?.version ?? '2.4.2';
+  String get version => core?.version ?? '2.4.3';
 
-  String get configDir => File(Platform.resolvedExecutable).parent.path;
+  String get configDir =>
+      Platform.environment['FOURFOLD_DATA'] ??
+      File(Platform.resolvedExecutable).parent.path;
 
   void init() {
     final core = this.core;

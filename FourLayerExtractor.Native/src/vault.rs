@@ -9,13 +9,29 @@ use std::{
 
 const FILE_NAME: &str = "passwords.json";
 
-fn fallback_path() -> PathBuf {
+fn local_app_data() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("FourLayerExtractor")
-        .join(FILE_NAME)
+}
+
+/// 现行默认位置：%LOCALAPPDATA%\FourFold\passwords.json
+fn app_path() -> PathBuf {
+    local_app_data().join("FourFold").join(FILE_NAME)
+}
+
+/// 旧版位置，仅用于读取迁移：%LOCALAPPDATA%\FourLayerExtractor\passwords.json
+fn fallback_path() -> PathBuf {
+    local_app_data().join("FourLayerExtractor").join(FILE_NAME)
+}
+
+/// 显式数据目录：启动器注入的 FOURFOLD_DATA 优先（U 盘 / 绿色版）。
+fn data_root(base: &Path) -> PathBuf {
+    std::env::var_os("FOURFOLD_DATA")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| base.to_path_buf())
 }
 
 fn parse(bytes: &[u8]) -> Result<Settings> {
@@ -102,8 +118,10 @@ fn writable(path: &Path) -> bool {
 }
 
 pub fn load(base: &Path) -> Result<(Settings, PathBuf)> {
-    let portable = base.join(FILE_NAME);
-    let fallback = fallback_path();
+    let root = data_root(base);
+    let portable = root.join(FILE_NAME);
+    let app = app_path();
+    let legacy = fallback_path();
     fn existing(path: &Path) -> Result<Option<Settings>> {
         match fs::metadata(path) {
             Ok(metadata) if metadata.is_file() => read(path).map(Some),
@@ -119,16 +137,15 @@ pub fn load(base: &Path) -> Result<(Settings, PathBuf)> {
             Err(error) => Err(error).with_context(|| format!("检查密码库 {}", path.display())),
         }
     }
-    let settings = match existing(&portable)? {
-        Some(settings) => settings,
-        None => existing(&fallback)?.unwrap_or_default(),
-    };
-    let target = if writable(&portable) {
-        portable
-    } else {
-        fallback
-    };
-    Ok((settings, target))
+    let mut settings = None;
+    for candidate in [&portable, &app, &legacy] {
+        if let Some(found) = existing(candidate)? {
+            settings = Some(found);
+            break;
+        }
+    }
+    let target = if writable(&portable) { portable } else { app };
+    Ok((settings.unwrap_or_default(), target))
 }
 
 fn write_atomic(settings: &Settings, path: &Path) -> Result<()> {
