@@ -5,7 +5,7 @@
 <p align="center">把四层嵌套的加密归档一次点开：PEA / Paranoia → ZIP → ZIP → 7z</p>
 
 <p align="center">
-  <a href="https://github.com/yuyuyu420/FourLayerExtractor/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/yuyuyu420/FourLayerExtractor?label=release"></a>
+  <a href="https://github.com/yuyuyu420/FourFold/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/yuyuyu420/FourFold?label=release"></a>
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4">
   <img alt="ui" src="https://img.shields.io/badge/UI-Flutter%203.50-02569B">
   <img alt="core" src="https://img.shields.io/badge/core-Rust-000000">
@@ -41,7 +41,7 @@ Windows 桌面工具，用于处理**四层连续嵌套、带加密**的归档�
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/yuyuyu420/FourLayerExtractor/releases/latest) 下载 `FourFold-<版本>-win64.zip`：
+前往 [Releases](https://github.com/yuyuyu420/FourFold/releases/latest) 下载 `FourFold-<版本>-win64.zip`：
 
 1. 解压到任意目录（例如 `D:\Apps\FourFold`）。
 2. 双击 `FourFold.exe`。
