@@ -73,6 +73,42 @@ void main() {
     expect(restored.effectiveTemp, r'F:\输出');
   });
 
+  testWidgets('层上限与自动停止提示在深浅色及窄布局中可见并保留设置契约', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final palette in [AppPalette.light, AppPalette.dark]) {
+      for (final size in [const Size(1180, 840), const Size(820, 1080)]) {
+        tester.view.physicalSize = size;
+        final state = AppState.preview(settings: {});
+        final settingsKeys = state.buildSettings().keys.toSet();
+        await tester.pumpWidget(MaterialApp(
+          theme: buildTheme(palette),
+          home: HomePage(state: state, onThemeChanged: (_) {}),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('启用层为上限'), findsOneWidget);
+        final stopHelp = find.textContaining('遇到内容目录即停止');
+        expect(stopHelp, findsOneWidget);
+        await tester.ensureVisible(stopHelp);
+        await tester.pumpAndSettle();
+        expect(stopHelp.hitTestable(), findsOneWidget);
+        expect(find.textContaining('当前解压根目录的外包装'), findsOneWidget);
+        expect(find.textContaining('内部素材 ZIP 保留'), findsOneWidget);
+        expect(tester.widgetList<MacCheck>(find.byType(MacCheck)).map((check) => check.value),
+            [true, true, true, true, false, false, false, false]);
+        final naming = find.text('按倒数第二层归档名建文件夹');
+        await tester.ensureVisible(naming);
+        await tester.tap(find.byType(MacSwitch).first);
+        await tester.pumpAndSettle();
+        expect(state.buildSettings(), containsPair('FolderPerArchive', false));
+        expect(state.buildSettings().keys.toSet(), settingsKeys);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        state.dispose();
+      }
+    }
+  });
+
   testWidgets('开关与实时速度', (tester) async {
     tester.view.physicalSize = const Size(1180, 840);
     tester.view.devicePixelRatio = 1.0;
@@ -94,7 +130,7 @@ void main() {
     expect(find.byType(MacCheck), findsWidgets);
     expect(find.text('按倒数第二层归档名建文件夹'), findsOneWidget);
     expect(find.text('输出目录 / 倒数第二层归档名 / …'), findsOneWidget);
-    final namingHelp = find.byTooltip('按实际处理层数；四层取第三层、六层取第五层、八层取第七层；提前结束按实际层数，仅一层用该层名。');
+    final namingHelp = find.byTooltip('按各分支实际处理层数取倒数第二层归档名；四层取第三层、六层取第五层、八层取第七层；提前停止按实际层数，仅一层用该层名。');
     expect(namingHelp, findsOneWidget);
     await tester.longPress(find.text('按倒数第二层归档名建文件夹'));
     await tester.pumpAndSettle();

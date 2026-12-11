@@ -1547,7 +1547,7 @@ impl App {
         self.button("RAM 盘…", RAM, 478, RAM_ROW_Y, 106, CONTROL_H);
 
         self.heading("解压层设置", 44, 440, 170, 26);
-        self.muted("勾选启用 · 密码可输入或选用预设", 228, 444, 356, 22);
+        self.muted("启用层为上限 · 内容目录停止 · 素材 ZIP 保留", 228, 444, 356, 22);
         self.muted("启用层", 44, 478, 78, 20);
         self.muted("解压引擎", 136, 478, 132, 20);
         self.muted("密码 / 预设", 284, 478, 300, 20);

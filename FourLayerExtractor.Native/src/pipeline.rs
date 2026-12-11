@@ -377,32 +377,51 @@ fn tree_reported(path: &Path, progress: Option<&Arc<Reporter>>) -> Result<Vec<Pa
     result.sort();
     Ok(result)
 }
-fn archives(roots: &[PathBuf], emit: &Emit) -> Result<Vec<PathBuf>> {
+enum NextArchives {
+    Continue(Vec<PathBuf>),
+    Stop(&'static str),
+}
+
+fn archives(root: &Path, emit: &Emit) -> Result<NextArchives> {
     let progress = Reporter::new(emit, "scan", "items", None);
     let mut found = Vec::new();
-    for root in roots {
-        for path in tree_reported(root, Some(&progress))? {
-            if !path.is_file() {
-                continue;
-            }
-            let extension = path
-                .extension()
-                .and_then(OsStr::to_str)
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            let candidate = match extension.as_str() {
-                "mp4" => zip_prefix(&path)?.is_some(),
-                "zip" | "7z" | "pea" | "enc" | "rar" | "tar" | "gz" | "bz2" | "xz" => true,
-                _ => false,
-            };
-            if candidate {
-                found.push(path);
-            }
+    let mut has_directory = false;
+    let mut has_content = false;
+    for item in fs::read_dir(root).with_context(|| format!("读取目录 {}", root.display()))? {
+        let path = item?.path();
+        let metadata = fs::symlink_metadata(&path)?;
+        ensure!(metadata.file_attributes() & 0x400 == 0, "解压结果含重解析点：{}", path.display());
+        progress.advance(1);
+        if metadata.is_dir() {
+            has_directory = true;
+            continue;
+        }
+        let extension = path.extension().and_then(OsStr::to_str).unwrap_or("").to_ascii_lowercase();
+        let candidate = match extension.as_str() {
+            "mp4" => zip_prefix(&path)?.is_some(),
+            "zip" | "7z" | "pea" | "enc" | "rar" | "tar" | "gz" | "bz2" | "xz" => true,
+            _ => false,
+        };
+        if candidate {
+            found.push(path);
+        } else {
+            let name = path.file_name().and_then(OsStr::to_str).unwrap_or("");
+            let attachment = ["解压教程.txt", "解压说明.txt", "解压密码.txt", "密码.txt", "readme.txt", "readme.md"]
+                .iter().any(|allowed| name.eq_ignore_ascii_case(allowed));
+            has_content |= !attachment;
         }
     }
     found.sort();
     progress.finish();
-    Ok(found)
+    Ok(if has_directory {
+        NextArchives::Stop("内容目录")
+    } else if found.is_empty() {
+        NextArchives::Stop("没有下层归档")
+    } else if has_content {
+        NextArchives::Stop("普通内容")
+    } else {
+        NextArchives::Continue(found)
+    })
 }
 
 struct FolderAnchor {
@@ -550,34 +569,29 @@ fn run_chain_outputs(
     preparing.finish();
     let mut roots: Vec<StageRoot> = Vec::new();
     let mut completed = Vec::new();
-    let mut terminal_roots: Vec<StageRoot> = Vec::new();
     for (index, layer) in layers.iter().enumerate() {
         let mut candidates = Vec::new();
-        let mut continuing_roots = Vec::new();
-        let mut stopped_roots = Vec::new();
         if index == 0 {
             candidates.push((input.clone(), None));
         } else {
             for root in std::mem::take(&mut roots) {
                 let scan_emit = progress::scoped(&emit, task_index, Some(layers[index - 1].number));
-                let next = archives(std::slice::from_ref(&root.path), &scan_emit)?;
-                if next.is_empty() {
-                    let stopped = keep_completed_root(root, &scratch.path)?;
-                    stopped_roots.push(stopped.clone());
-                    completed.push(stopped);
-                } else {
-                    for archive in &next {
-                        let parent = if folder_per_archive { &root.current_archive } else { &root.anchor };
-                        candidates.push((archive.clone(), Some(parent.clone())));
+                match archives(&root.path, &scan_emit)? {
+                    NextArchives::Stop(reason) => {
+                        emit(Event::Log(format!("已完成 {index} 层，停止分支（{reason}）：{}", root.path.display())));
+                        completed.push(keep_completed_root(root, &scratch.path)?);
                     }
-                    continuing_roots.push((root, next));
+                    NextArchives::Continue(next) => {
+                        for archive in next {
+                            let parent = if folder_per_archive { &root.current_archive } else { &root.anchor };
+                            candidates.push((archive, Some(parent.clone())));
+                        }
+                    }
                 }
             }
             candidates.sort_by(|left, right| left.0.cmp(&right.0));
         }
         if candidates.is_empty() {
-            terminal_roots = stopped_roots;
-            emit(Event::Log(format!("已完成 {index} 层，未发现后续归档")));
             break;
         }
         let stage = scratch.path.join(format!("layer{}", index + 1));
@@ -641,33 +655,17 @@ fn run_chain_outputs(
                 current_archive,
             });
         }
-        for (root, consumed) in continuing_roots {
-            for archive in consumed {
-                remove_tree(&archive).context("清理已处理归档失败")?;
-                for parent in archive
-                    .ancestors()
-                    .skip(1)
-                    .take_while(|parent| *parent != root.path)
-                {
-                    if fs::read_dir(parent)?.next().transpose()?.is_some() {
-                        break;
-                    }
-                    remove_tree(parent).context("清理已处理归档空目录失败")?;
-                }
-            }
-            if fs::read_dir(&root.path)?.next().transpose()?.is_some() {
-                completed.push(keep_completed_root(root, &scratch.path)?);
-            }
-        }
         roots = produced;
-        terminal_roots = roots.clone();
+        if index + 1 == layers.len() {
+            emit(Event::Log(format!("已完成 {} 层，停止（达到上限）", index + 1)));
+        }
         if index > 0 {
             remove_tree(&scratch.path.join(format!("layer{index}")))
                 .context("清理上一层临时内容失败")?;
         }
     }
     roots.extend(completed);
-    let publication_roots = if folder_per_archive { terminal_roots } else { roots };
+    let publication_roots = roots;
     ensure!(!publication_roots.is_empty(), "没有完成的解压层");
     emit(Event::Status("正在整理最终文件…".into()));
     let mut groups: BTreeMap<PathBuf, (String, Vec<PathBuf>)> = BTreeMap::new();
@@ -2071,7 +2069,21 @@ fn pea_extract(
                     );
                     fs::rename(&path, &target).context("整理 PEA 隔离结果失败")?;
                 }
-                ready_output(destination)
+                ready_output(destination)?;
+                // -ext2simplei adds one directory named after our staged input, not archive content.
+                let wrapper = destination.join(source_arg.file_stem().context("PEA 临时归档缺少名称")?);
+                let entries = fs::read_dir(destination)?.collect::<io::Result<Vec<_>>>()?;
+                ensure!(entries.len() == 1 && entries[0].path() == wrapper && wrapper.is_dir(),
+                    "PEA 引擎结果包装与临时归档名称不匹配");
+                let unwrapped = isolated.path.join("unwrapped-content");
+                fs::rename(&wrapper, &unwrapped).context("分离 PEA 引擎结果包装失败")?;
+                for entry in fs::read_dir(&unwrapped)? {
+                    let path = entry?.path();
+                    fs::rename(&path, destination.join(path.file_name().context("PEA 内容缺少名称")?))?;
+                }
+                fs::remove_dir(&unwrapped)?;
+                emit(Event::Log("已移除 PEA 引擎自建结果包装，保留归档原始目录".into()));
+                Ok(())
             });
         match result {
             Ok(()) => return Ok(()),

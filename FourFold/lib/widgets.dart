@@ -209,7 +209,7 @@ class _MacFieldState extends State<MacField> {
                         style: context.texts.bodyMedium!.copyWith(
                           color: (widget.value ?? '').isEmpty ? p.tertiary : p.text,
                           fontFamily: widget.monospace ? 'Cascadia Mono' : null,
-                          fontFamilyFallback: widget.monospace ? const ['Consolas'] : null,
+                          fontFamilyFallback: widget.monospace ? const ['Consolas', 'Microsoft YaHei UI'] : null,
                           fontSize: widget.monospace ? 12.5 : null,
                         ),
                       ),
@@ -224,7 +224,7 @@ class _MacFieldState extends State<MacField> {
                       cursorWidth: 1.6,
                       style: context.texts.bodyMedium!.copyWith(
                         fontFamily: widget.monospace ? 'Cascadia Mono' : null,
-                        fontFamilyFallback: widget.monospace ? const ['Consolas'] : null,
+                        fontFamilyFallback: widget.monospace ? const ['Consolas', 'Microsoft YaHei UI'] : null,
                         fontSize: widget.monospace ? 12.5 : null,
                       ),
                       decoration: InputDecoration(
@@ -280,7 +280,7 @@ class _MacCheckState extends State<MacCheck> {
               decoration: BoxDecoration(
                 color: widget.value ? p.accent : (_hover && enabled ? p.fieldHover : p.field),
                 borderRadius: BorderRadius.circular(4.5),
-                border: Border.all(color: widget.value ? p.accent : p.border, width: 1.2),
+                border: Border.all(color: widget.value ? p.accent : p.control, width: 1.2),
               ),
               child: widget.value
                   ? Icon(Icons.check_rounded, size: 12, color: p.onAccent)
@@ -424,7 +424,7 @@ class MacProgress extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(height / 2),
         child: LinearProgressIndicator(
-          minHeight: height, backgroundColor: p.field, color: p.accent,
+          minHeight: height, backgroundColor: p.control, color: p.accent,
           semanticsLabel: semanticsLabel,
         ),
       );
@@ -435,7 +435,7 @@ class MacProgress extends StatelessWidget {
       borderRadius: BorderRadius.circular(height / 2),
       child: Stack(
         children: [
-          Container(height: height, color: p.field),
+          Container(height: height, color: p.control),
           LayoutBuilder(
             builder: (context, constraints) => AnimatedContainer(
               duration: const Duration(milliseconds: 240),

@@ -9,6 +9,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.field,
     required this.fieldHover,
     required this.border,
+    required this.control,
     required this.text,
     required this.secondary,
     required this.tertiary,
@@ -27,6 +28,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color field;
   final Color fieldHover;
   final Color border;
+  final Color control;
   final Color text;
   final Color secondary;
   final Color tertiary;
@@ -45,9 +47,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     field: Color(0xFFF5F6F8),
     fieldHover: Color(0xFFEFF1F4),
     border: Color(0xFFE1E4EA),
+    control: Color(0xFF858B94),
     text: Color(0xFF1C1D21),
     secondary: Color(0xFF6A6F76),
-    tertiary: Color(0xFF969BA3),
+    tertiary: Color(0xFF696E76),
     accent: Color(0xFF0A84FF),
     accentSoft: Color(0x140A84FF),
     onAccent: Color(0xFFFFFFFF),
@@ -64,9 +67,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     field: Color(0xFF2A2C31),
     fieldHover: Color(0xFF31343A),
     border: Color(0xFF34373D),
+    control: Color(0xFF787D87),
     text: Color(0xFFF2F3F5),
     secondary: Color(0xFFA0A5AD),
-    tertiary: Color(0xFF72777F),
+    tertiary: Color(0xFF9AA0A8),
     accent: Color(0xFF4EA1FF),
     accentSoft: Color(0x244EA1FF),
     onAccent: Color(0xFF06121F),
@@ -91,6 +95,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       field: mix(field, other.field),
       fieldHover: mix(fieldHover, other.fieldHover),
       border: mix(border, other.border),
+      control: mix(control, other.control),
       text: mix(text, other.text),
       secondary: mix(secondary, other.secondary),
       tertiary: mix(tertiary, other.tertiary),

@@ -311,7 +311,7 @@ fn main() {
 mod tests {
     use super::{cache_is_ready, runtime_marker};
 
-    const VERSION: &str = "2.4.5";
+    const VERSION: &str = "2.4.6";
     const PAYLOAD: &[u8] = b"runtime build A";
 
     #[test]

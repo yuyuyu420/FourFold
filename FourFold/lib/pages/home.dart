@@ -194,7 +194,7 @@ class _HomePageState extends State<HomePage> {
               MacSwitch(value: s.folderPerArchive, onChanged: (v) => setState(() => s.setFolderPerArchive(v))),
               const SizedBox(width: 10),
               Tooltip(
-                message: '按实际处理层数；四层取第三层、六层取第五层、八层取第七层；提前结束按实际层数，仅一层用该层名。',
+                message: '按各分支实际处理层数取倒数第二层归档名；四层取第三层、六层取第五层、八层取第七层；提前停止按实际层数，仅一层用该层名。',
                 child: Text('按倒数第二层归档名建文件夹', style: context.texts.bodyMedium),
               ),
               const SizedBox(width: 10),
@@ -249,7 +249,7 @@ class _HomePageState extends State<HomePage> {
     final p = context.palette;
     return SectionCard(
       title: '解压层设置',
-      subtitle: '任意层级顺序 · 引擎默认自动识别 · 密码可输入或选用预设',
+      subtitle: '启用层为上限 · 自动识别 · 内容自动停止',
       child: Column(
         children: [
           Padding(
@@ -268,8 +268,8 @@ class _HomePageState extends State<HomePage> {
           Padding(
             padding: const EdgeInsets.only(top: 8, left: 2, right: 2),
             child: Text(
-              '常见结构：enc → ZIP → ZIP → 7z，或 PEA → ZIP → ZIP → 7z；四层都保持「自动」即可，'
-              '外层是 enc 时自动解密，是 PEA 时自动按 PEA 解包。',
+              '只处理当前解压根目录的外包装；遇到内容目录即停止，内部素材 ZIP 保留。'
+              '多个归档分支独立停止，保留各分支的完整目录树。',
               style: context.texts.bodySmall?.copyWith(color: p.tertiary),
             ),
           ),
@@ -443,7 +443,7 @@ class _HomePageState extends State<HomePage> {
     final rows = s.taskList;
     final pathStyle = context.texts.bodySmall?.copyWith(
       fontFamily: 'Cascadia Mono',
-      fontFamilyFallback: const ['Consolas'],
+      fontFamilyFallback: const ['Consolas', 'Microsoft YaHei UI'],
       fontSize: 11.5,
     );
     return SectionCard(
@@ -591,7 +591,7 @@ class _HomePageState extends State<HomePage> {
                   line,
                   style: TextStyle(
                     fontFamily: 'Cascadia Mono',
-                    fontFamilyFallback: const ['Consolas'],
+                    fontFamilyFallback: const ['Consolas', 'Microsoft YaHei UI'],
                     fontSize: 11.5,
                     height: 1.45,
                     color: p.secondary,

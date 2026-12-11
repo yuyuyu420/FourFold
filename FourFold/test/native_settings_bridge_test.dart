@@ -184,7 +184,7 @@ void _expectSettings(Map<String, dynamic> settings, _Fixture fixture) {
 
 void _expectState(AppState state, _Fixture fixture) {
   expect(state.core, isNotNull);
-  expect(state.version, '2.4.5');
+  expect(state.version, '2.4.6');
   expect(state.layers, hasLength(8));
   expect(state.layers.map((layer) => layer.password), fixture.passwords);
   expect(state.layers.map((layer) => layer.enabled), fixture.enabled);
@@ -281,7 +281,7 @@ void main() {
     AppState openState() {
       final state = AppState();
       addTearDown(state.dispose);
-      expect(state.version, '2.4.5');
+      expect(state.version, '2.4.6');
       state.init();
       expect(_normalized(state.configDir), _normalized(dataDirectory.path));
       return state;

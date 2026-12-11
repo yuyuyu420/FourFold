@@ -448,7 +448,7 @@ class AppState extends ChangeNotifier {
   };
   static const parallelOptions = <int, String>{1: '1', 2: '2', 3: '3', 4: '4'};
 
-  String get version => core?.version ?? '2.4.3';
+  String get version => core?.version ?? '2.4.6';
 
   String get configDir =>
       _configDirectory ??

@@ -213,7 +213,7 @@ fn real_sample_terminal_mp4_is_not_a_nested_archive() {
 }
 
 #[test]
-fn real_sample_publishes_final_tree_without_earlier_siblings() {
+fn real_sample_stops_at_complete_third_tree_and_keeps_internal_wrappers() {
     let case = Case::new();
     let temp = case.dir("temporary");
     let output = case.dir("output");
@@ -242,15 +242,11 @@ fn real_sample_publishes_final_tree_without_earlier_siblings() {
         &quiet(),
     )
     .unwrap();
-    let folder = assert_only_folder(&output, "fourth");
-    let files = all_files(&folder);
-    assert_eq!(files.len(), 1, "only the final layer tree is published");
-    assert!(files.iter().any(|path| path.ends_with("marker.txt")));
-    let mut payloads: Vec<_> = files.iter().map(|path| fs::read(path).unwrap()).collect();
-    payloads.sort();
-    let mut expected = vec![b"terminal at fifth layer".to_vec()];
-    expected.sort();
-    assert_eq!(payloads, expected);
+    let folder = assert_only_folder(&output, "second");
+    assert_eq!(fs::read(folder.join("game/marker.txt")).unwrap(), b"terminal at third layer");
+    assert_eq!(fs::read(folder.join("game/video/intro.mp4")).unwrap(), video);
+    assert_eq!(fs::read(folder.join("assets/fourth.zip")).unwrap(), fourth);
+    assert_eq!(all_files(&folder).len(), 3);
     assert!(source.exists());
     assert_clean(&temp);
 }
@@ -342,7 +338,7 @@ fn real_sample_corrupt_explicit_archive_is_not_skipped() {
     fs::write(
         &source,
         zip_entries(&[
-            ("a ordinary.mp4", b"ftypisom ordinary video"),
+            ("a wrapped.mp4", &zip("leaf.txt", b"valid sibling")),
             ("z broken.zip", b"corrupt explicit archive"),
         ]),
     )
@@ -854,7 +850,7 @@ fn final_layer_publication_preserves_explicit_empty_directories_and_relative_pat
 }
 
 #[test]
-fn single_third_archive_publishes_only_the_last_processed_layer() {
+fn single_third_archive_stops_at_real_content_for_every_enabled_limit() {
     let case = Case::new();
     let temp = case.dir("temporary");
     let fifth = zip("game/bin/content.dat", b"fifth layer payload");
@@ -871,7 +867,7 @@ fn single_third_archive_publishes_only_the_last_processed_layer() {
     ]);
     let original = zip_entries(&[
         ("second.zip", &second),
-        ("真实子目录/外层说明.txt", b"first-layer companion"),
+        ("readme.txt", b"first-layer companion"),
     ]);
     let source = case.0.join("outer.zip");
     fs::write(&source, &original).unwrap();
@@ -894,22 +890,16 @@ fn single_third_archive_publishes_only_the_last_processed_layer() {
         ).unwrap();
         assert_eq!(report.succeeded, 1, "{:?}", report.failures);
         assert!(report.failures.is_empty());
-        let folder = assert_only_folder(&output, if count == 3 { "second" } else { "fourth" });
+        let folder = assert_only_folder(&output, "second");
         assert_eq!(report.outputs, vec![folder.clone()]);
-        if count == 3 {
-            assert_eq!(fs::read(folder.join("真实子目录/keep.txt")).unwrap(), b"real third-layer directory");
-            assert_eq!(fs::read(folder.join("解压教程.txt")).unwrap(), b"third-layer guide");
-            assert_eq!(fs::read(folder.join("解压教程 (2).txt")).unwrap(), b"archive-owned numbered guide");
-            assert_eq!(fs::read(folder.join("fourth.zip")).unwrap(), fourth);
-            assert!(!folder.join("真实子目录/外层说明.txt").exists());
-            assert!(!folder.join("解压教程 (3).txt").exists());
-            assert_eq!(all_files(&folder).len(), 4);
-        } else {
-            assert_eq!(fs::read(folder.join("game/bin/content.dat")).unwrap(), b"fifth layer payload");
-            assert!(!folder.join("fourth.zip").exists());
-            assert!(!folder.join("解压教程.txt").exists());
-            assert_eq!(all_files(&folder).len(), 1);
-        }
+        assert_eq!(fs::read(folder.join("真实子目录/keep.txt")).unwrap(), b"real third-layer directory");
+        assert_eq!(fs::read(folder.join("解压教程.txt")).unwrap(), b"third-layer guide");
+        assert_eq!(fs::read(folder.join("解压教程 (2).txt")).unwrap(), b"archive-owned numbered guide");
+        assert_eq!(fs::read(folder.join("fourth.zip")).unwrap(), fourth);
+        assert!(!folder.join("readme.txt").exists());
+        assert!(!folder.join("真实子目录/外层说明.txt").exists());
+        assert!(!folder.join("解压教程 (3).txt").exists());
+        assert_eq!(all_files(&folder).len(), 4);
         let events = events.lock().unwrap();
         let outputs: Vec<_> = events.iter().filter_map(|event| match event {
             Event::TaskOutputs { index, input, outputs } => Some((*index, input.clone(), outputs.clone())),
@@ -923,7 +913,7 @@ fn single_third_archive_publishes_only_the_last_processed_layer() {
         assert!(telemetry.iter().all(|progress| progress.index == 0));
         assert!(telemetry.iter().any(|progress| progress.phase == "extract"
             && progress.unit == "percent" && progress.total == Some(100)
-            && progress.layer == Some(count.min(5)) && progress.finished));
+            && progress.layer == Some(3) && progress.finished));
         assert!(telemetry.iter().any(|progress| progress.phase == "scan" && progress.total.is_none()));
         let publication = telemetry.iter().find(|progress| progress.phase == "publish" && progress.finished).unwrap();
         assert_eq!(Some(publication.completed), publication.total);
@@ -949,15 +939,15 @@ fn distinct_third_layer_sources_keep_numbered_folders_and_separate_terminal_bran
     let third_c = zip("不同四层C.zip", &d);
     let distinct = zip("不同四层D.zip", &e);
     let second_a = zip_entries(&[
-        ("left/同名 第三层😀.zip", &third_a),
-        ("right/同名 第三层😀.zip", &third_b),
+        ("同名 第三层😀.zip", &third_a),
         ("独立 第三层.tar.zip", &distinct),
     ]);
-    let second_b = zip("同名 第三层😀.zip", &third_c);
+    let second_b = zip("同名 第三层😀.zip", &third_b);
+    let second_c = zip("同名 第三层😀.zip", &third_c);
     let source = case.0.join("outer.zip");
     fs::write(
         &source,
-        zip_entries(&[("第二层甲.zip", &second_a), ("第二层乙.zip", &second_b)]),
+        zip_entries(&[("第二层甲.zip", &second_a), ("第二层乙.zip", &second_b), ("第二层丙.zip", &second_c)]),
     )
     .unwrap();
     let report = run_batch(
@@ -1121,7 +1111,7 @@ fn concurrent_batch_uses_shared_parent_and_numbers_duplicate_penultimate_archive
 }
 
 #[test]
-fn mixed_depth_third_layer_sources_publish_only_the_last_processed_layer() {
+fn mixed_depth_third_layer_sources_keep_both_actual_terminal_leaves() {
     let case = Case::new();
     let temp = case.dir("temporary");
     let output = case.dir("output");
@@ -1150,13 +1140,13 @@ fn mixed_depth_third_layer_sources_publish_only_the_last_processed_layer() {
     .unwrap();
     assert_eq!(report.succeeded, 1, "{:?}", report.failures);
     assert!(report.failures.is_empty());
-    let mut expected = vec![output.join("第三层 继续处理")];
+    let mut expected = vec![output.join("second"), output.join("第三层 继续处理")];
     expected.sort();
     let mut reported = report.outputs;
     reported.sort();
     assert_eq!(reported, expected);
     assert_eq!(children(&output), expected);
-    assert!(!output.join("第三层 已完成😀").exists());
+    assert_eq!(fs::read(output.join("second/done.txt")).unwrap(), b"terminal at third layer");
     assert_eq!(
         fs::read(output.join("第三层 继续处理/continued.txt")).unwrap(),
         b"terminal at fourth layer"
@@ -1169,7 +1159,7 @@ fn mixed_depth_third_layer_sources_publish_only_the_last_processed_layer() {
 }
 
 #[test]
-fn one_third_layer_publishes_only_fifth_layer_when_earlier_names_collide() {
+fn one_third_layer_keeps_shallow_and_deep_leaves_when_names_collide() {
     let case = Case::new();
     let temp = case.dir("temporary");
     let output = case.dir("output");
@@ -1177,8 +1167,8 @@ fn one_third_layer_publishes_only_fifth_layer_when_earlier_names_collide() {
     let fifth = zip("marker.txt", b"terminal at fifth layer");
     let fourth_continues = zip("重复 名字😀.zip", &fifth);
     let third = zip_entries(&[
-        ("ended/重复 名字😀.zip", &fourth_done),
-        ("continuing/不同第四层.zip", &fourth_continues),
+        ("重复 名字😀.zip", &fourth_done),
+        ("不同第四层.zip", &fourth_continues),
     ]);
     let second = zip("第三层 总归档.zip", &third);
     let source = case.0.join("outer.zip");
@@ -1195,7 +1185,12 @@ fn one_third_layer_publishes_only_fifth_layer_when_earlier_names_collide() {
         &quiet(),
     )
     .unwrap();
-    let folder = assert_only_folder(&output, "不同第四层");
+    let folder = output.join("不同第四层");
+    let shallow = output.join("第三层 总归档");
+    let mut expected = vec![folder.clone(), shallow.clone()];
+    expected.sort();
+    assert_eq!(children(&output), expected);
+    assert_eq!(fs::read(shallow.join("marker.txt")).unwrap(), b"terminal at fourth layer");
     let files = children(&folder);
     assert_eq!(files, vec![folder.join("marker.txt")]);
     assert_eq!(fs::read(folder.join("marker.txt")).unwrap(), b"terminal at fifth layer");
@@ -1523,34 +1518,12 @@ fn stage_two_three_mp4_zip_names_and_four_sevenzip_keep_default_terminal_payload
             .map(|number| layer(number, Engine::Auto, ""))
             .collect();
         run_chain(engines(), &source, &output, &temp, &plan, &[], false, &emit).unwrap();
-        let folder = assert_only_folder(&output, if depth == 4 { "third" } else { "fourth" });
+        let folder = assert_only_folder(&output, "third");
         let files = all_files(&folder);
-        if depth == 4 {
-            let video_file = files
-                .iter()
-                .find(|path| path.file_name().unwrap() == "intro.mp4")
-                .unwrap();
-            assert_eq!(fs::read(video_file).unwrap(), video);
-            let nested_file = files
-                .iter()
-                .find(|path| path.file_name().unwrap() == "nested.zip")
-                .unwrap();
-            assert_eq!(fs::read(nested_file).unwrap(), nested);
-            assert!(!files
-                .iter()
-                .any(|path| path.file_name().unwrap() == "inner.txt"));
-            assert_eq!(files.len(), 2);
-        } else {
-            let inner = files
-                .iter()
-                .find(|path| path.file_name().unwrap() == "inner.txt")
-                .unwrap();
-            assert_eq!(fs::read(inner).unwrap(), b"explicit fifth layer");
-            assert!(!files
-                .iter()
-                .any(|path| path.file_name().unwrap() == "nested.zip"));
-            assert_eq!(files.len(), 1);
-        }
+        assert_eq!(fs::read(folder.join("intro.mp4")).unwrap(), video);
+        assert_eq!(fs::read(folder.join("nested.zip")).unwrap(), nested);
+        assert!(!folder.join("inner.txt").exists());
+        assert_eq!(files.len(), 2);
         let logs = messages.lock().unwrap();
         assert_eq!(
             logs.iter()
@@ -1562,7 +1535,7 @@ fn stage_two_three_mp4_zip_names_and_four_sevenzip_keep_default_terminal_payload
             logs.iter()
                 .filter(|line| line.as_str() == "选用引擎：7-Zip")
                 .count(),
-            depth
+            4
         );
         assert_eq!(fs::read(&source).unwrap(), original);
         assert_clean(&temp);
@@ -1813,7 +1786,7 @@ fn assert_fixture_penultimate_name(actual_depth: usize, configured_numbers: &[us
     for index in (1..actual_depth).rev() {
         original = zip_entries(&[
             (&archive_names[index], &original),
-            ("earlier-only.txt", b"earlier layer attachment"),
+            ("readme.txt", b"earlier layer attachment"),
         ]);
     }
     let source = case.0.join(&archive_names[0]);
@@ -1854,7 +1827,7 @@ fn assert_fixture_penultimate_name(actual_depth: usize, configured_numbers: &[us
     assert_eq!(fs::read(folder.join("top.txt")).unwrap(), b"terminal root");
     assert!(children(&folder.join("empty-root")).is_empty());
     assert!(children(&folder.join("raw tree/empty-leaf")).is_empty());
-    assert!(!folder.join("earlier-only.txt").exists());
+    assert!(!folder.join("readme.txt").exists());
     let processed: std::collections::BTreeSet<_> = events
         .lock()
         .unwrap()
@@ -1926,7 +1899,7 @@ fn multiple_penultimate_parents_keep_each_terminal_branch_tree_separate() {
             zip_entries(&[
                 ("first.zip", first),
                 ("second.zip", second),
-                ("previous-layer.txt", b"must not survive publication"),
+                ("解压说明.txt", b"must not survive publication"),
             ])
         };
         let alpha = parent(&alpha_first, &alpha_second);
@@ -1937,7 +1910,7 @@ fn multiple_penultimate_parents_keep_each_terminal_branch_tree_separate() {
         for number in (2..depth - 1).rev() {
             original = zip_entries(&[
                 (&format!("wrapper-layer-{number}.zip"), &original),
-                ("earlier-only.txt", b"must not publish"),
+                ("readme.txt", b"must not publish"),
             ]);
         }
         let source = case.0.join("outer.zip");
@@ -2008,11 +1981,230 @@ fn multiple_penultimate_parents_keep_each_terminal_branch_tree_separate() {
                 assert!(children(&tree.join("empty")).is_empty());
                 assert!(children(&tree.join("game/empty")).is_empty());
                 assert_eq!(all_files(&tree).len(), 2);
-                assert!(!tree.join("previous-layer.txt").exists());
+                assert!(!tree.join("解压说明.txt").exists());
             }
             assert_eq!(all_files(folder).len(), 4);
         }
         assert_eq!(fs::read(&source).unwrap(), original);
+        assert_clean(&temp);
+    }
+}
+
+// These regressions detect recursive discovery and loss of shallow terminal branches.
+#[test]
+fn stop246_content_tree_keeps_internal_archives_at_third_layer() {
+    for enabled in [4, 8] {
+        let case = Case::new();
+        let temp = case.dir("temporary");
+        let output = case.dir("output");
+        let internal = zip("asset.dat", b"internal asset");
+        let content = zip_entries_with_directories(
+            &["game/empty/"],
+            &[("game/content.dat", b"game content"), ("game/assets.zip", &internal), ("cover.jpg", b"image")],
+        );
+        let original = zip("second.zip", &zip("third.zip", &content));
+        let source = case.0.join("outer.zip");
+        fs::write(&source, &original).unwrap();
+        let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+        let captured = events.clone();
+        let emit: Emit = Arc::new(move |event| captured.lock().unwrap().push(event));
+        let plan: Vec<_> = (1..=enabled).map(|n| layer(n, Engine::SevenZip, "")).collect();
+        run_chain(engines(), &source, &output, &temp, &plan, &[], false, &emit).unwrap();
+        let folder = assert_only_folder(&output, "second");
+        assert_eq!(fs::read(folder.join("game/assets.zip")).unwrap(), internal);
+        assert_eq!(fs::read(folder.join("game/content.dat")).unwrap(), b"game content");
+        assert_eq!(fs::read(folder.join("cover.jpg")).unwrap(), b"image");
+        assert!(children(&folder.join("game/empty")).is_empty());
+        assert_eq!(all_files(&folder).len(), 3);
+        let processed: std::collections::BTreeSet<_> = events.lock().unwrap().iter().filter_map(|e| match e {
+            Event::WorkProgress(p) if p.phase == "extract" && p.unit == "percent" && p.finished => p.layer,
+            _ => None,
+        }).collect();
+        assert_eq!(processed, [1, 2, 3].into_iter().collect());
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_clean(&temp);
+    }
+}
+
+#[test]
+fn stop246_plain_content_and_numbered_guides_block_root_archive() {
+    for name in ["content.dat", "photo.jpg", "other.txt", "解压教程 (2).txt", "video.mp4", "document.docx"] {
+        for folder_mode in [true, false] {
+            let case = Case::new();
+            let temp = case.dir("temporary");
+            let output = case.dir("output");
+            let next = zip("leaf.txt", b"do not unpack");
+            let original = zip_entries(&[("next.zip", &next), (name, b"ordinary content")]);
+            let source = case.0.join("outer.zip");
+            fs::write(&source, &original).unwrap();
+            let plan: Vec<_> = (1..=4).map(|n| layer(n, Engine::SevenZip, "")).collect();
+            run_chain_folder(engines(), &source, &output, &temp, &plan, &[], false, folder_mode, &quiet()).unwrap();
+            let root = if folder_mode { assert_only_folder(&output, "outer") } else { output };
+            assert_eq!(fs::read(root.join("next.zip")).unwrap(), next);
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"ordinary content");
+            assert_eq!(all_files(&root).len(), 2);
+            assert_eq!(fs::read(&source).unwrap(), original);
+            assert_clean(&temp);
+        }
+    }
+}
+
+#[test]
+fn stop246_exact_case_insensitive_guides_allow_wrapper_without_leaking() {
+    let case = Case::new();
+    let temp = case.dir("temporary");
+    let output = case.dir("output");
+    let next = zip("leaf.txt", b"terminal content");
+    let original = zip_entries(&[("next.zip", &next), ("README.TXT", b"guide"), ("ReadMe.Md", b"guide"), ("解压教程.txt", b"guide"), ("解压说明.txt", b"guide"), ("解压密码.txt", b"guide"), ("密码.txt", b"guide")]);
+    let source = case.0.join("outer.zip");
+    fs::write(&source, &original).unwrap();
+    let plan: Vec<_> = (1..=8).map(|n| layer(n, Engine::SevenZip, "")).collect();
+    run_chain(engines(), &source, &output, &temp, &plan, &[], false, &quiet()).unwrap();
+    let root = assert_only_folder(&output, "outer");
+    assert_eq!(children(&root), vec![root.join("leaf.txt")]);
+    assert_eq!(fs::read(root.join("leaf.txt")).unwrap(), b"terminal content");
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_clean(&temp);
+}
+
+#[test]
+fn stop246_real_directory_is_not_transparent_even_when_empty() {
+    for empty in [true, false] {
+        let case = Case::new();
+        let temp = case.dir("temporary");
+        let output = case.dir("output");
+        let next = zip("leaf.txt", b"not reached");
+        let original = if empty {
+            zip_entries_with_directories(&["empty/"], &[("next.zip", &next)])
+        } else {
+            zip("wrapper/next.zip", &next)
+        };
+        let source = case.0.join("outer.zip");
+        fs::write(&source, &original).unwrap();
+        let plan: Vec<_> = (1..=4).map(|n| layer(n, Engine::SevenZip, "")).collect();
+        run_chain(engines(), &source, &output, &temp, &plan, &[], false, &quiet()).unwrap();
+        let root = assert_only_folder(&output, "outer");
+        let path = if empty { "next.zip" } else { "wrapper/next.zip" };
+        assert_eq!(fs::read(root.join(path)).unwrap(), next);
+        if empty { assert!(children(&root.join("empty")).is_empty()); }
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_clean(&temp);
+    }
+}
+
+#[test]
+fn stop246_mixed_depth_leaves_and_task_outputs_survive_in_both_modes() {
+    for folder_mode in [true, false] {
+        let case = Case::new();
+        let temp = case.dir("temporary");
+        let output = case.dir("output");
+        let shallow = zip("shallow.txt", b"shallow leaf");
+        let deep = zip("deep.txt", b"deep leaf");
+        let middle = zip_entries(&[("deep.zip", &deep), ("readme.txt", b"wrapper only")]);
+        let second = zip_entries(&[("shallow.zip", &shallow), ("middle.zip", &middle)]);
+        let original = zip("second.zip", &second);
+        let source = case.0.join("outer.zip");
+        fs::write(&source, &original).unwrap();
+        let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+        let captured = events.clone();
+        let report = run_batch(Request {
+            inputs: vec![source.clone()], output: output.clone(), temp_base: temp.clone(),
+            layers: (1..=8).map(|n| layer(n, Engine::SevenZip, "")).collect(),
+            parallelism: 1, delete_outer: false, folder_per_archive: folder_mode, vault_passwords: vec![],
+        }, Arc::new(move |event| captured.lock().unwrap().push(event))).unwrap();
+        assert_eq!(report.succeeded, 1, "{:?}", report.failures);
+        assert!(report.failures.is_empty());
+        let mut expected = if folder_mode { vec![output.join("second"), output.join("middle")] } else { vec![output.clone()] };
+        expected.sort();
+        let mut actual = report.outputs.clone(); actual.sort();
+        assert_eq!(actual, expected);
+        let shallow_root = if folder_mode { output.join("second") } else { output.clone() };
+        let deep_root = if folder_mode { output.join("middle") } else { output.clone() };
+        assert_eq!(fs::read(shallow_root.join("shallow.txt")).unwrap(), b"shallow leaf");
+        assert_eq!(fs::read(deep_root.join("deep.txt")).unwrap(), b"deep leaf");
+        assert_eq!(all_files(&output).len(), 2);
+        let outputs: Vec<_> = events.lock().unwrap().iter().filter_map(|e| match e { Event::TaskOutputs {index, input, outputs} => Some((*index, input.clone(), outputs.clone())), _ => None }).collect();
+        assert_eq!(outputs, vec![(0, source.clone(), report.outputs)]);
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_eq!(children(&temp), vec![temp.join(".FourLayerExtractor-engine")]);
+    }
+}
+
+#[test]
+fn stop246_all_root_archives_continue_and_corrupt_explicit_archive_fails() {
+    for corrupt in [false, true] {
+        let case = Case::new();
+        let temp = case.dir("temporary");
+        let output = case.dir("output");
+        let a = zip("a.txt", b"branch a");
+        let b = if corrupt { b"broken explicit archive".to_vec() } else { zip("b.txt", b"branch b") };
+        let original = zip_entries(&[("a.zip", &a), ("b.zip", &b)]);
+        let source = case.0.join("outer.zip");
+        fs::write(&source, &original).unwrap();
+        let plan: Vec<_> = (1..=8).map(|n| layer(n, Engine::SevenZip, "")).collect();
+        let result = run_chain(engines(), &source, &output, &temp, &plan, &[], true, &quiet());
+        if corrupt {
+            assert!(result.is_err());
+            assert_eq!(fs::read(&source).unwrap(), original);
+            assert!(children(&output).is_empty());
+        } else {
+            result.unwrap();
+            let root = assert_only_folder(&output, "outer");
+            assert_eq!(fs::read(root.join("a_解压结果/a.txt")).unwrap(), b"branch a");
+            assert_eq!(fs::read(root.join("b_解压结果/b.txt")).unwrap(), b"branch b");
+            assert_eq!(all_files(&root).len(), 2);
+            assert!(!source.exists());
+        }
+        assert_clean(&temp);
+    }
+}
+
+#[test]
+fn stop246_pea_generated_wrapper_is_removed_once_but_real_archive_directory_stops() {
+    let case = Case::new();
+    let temp = case.dir("temporary");
+    let source = case.dir("source");
+    let content = source.join("archive");
+    fs::create_dir_all(content.join("empty")).unwrap();
+    let next = zip("leaf.txt", b"internal archive stays packed");
+    fs::write(content.join("next.zip"), &next).unwrap();
+    fs::write(content.join("content.dat"), b"real PEA content").unwrap();
+    let pea = engines().pea_zip.parent().unwrap().join("pea.exe");
+    let mut child = Command::new(pea).current_dir(&source)
+        .arg("PEA").arg(source.join("content"))
+        .args(["0", "PCOMPRESS0", "NOALGO", "SHA256", "EAX256", "HIDDEN", "fixture-password", "", "FROMCL"])
+        .arg(&content).spawn().unwrap();
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(status.success(), "PEA fixture creation failed: {status}");
+            break;
+        }
+        if started.elapsed() > std::time::Duration::from_secs(30) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("PEA fixture creation timed out");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    let input = source.join("content.pea");
+    let original = fs::read(&input).unwrap();
+    for enabled in [4, 8] {
+        let output = case.dir(&format!("output-{enabled}"));
+        let plan: Vec<_> = (1..=enabled).map(|n| layer(n, Engine::Auto, "fixture-password")).collect();
+        let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+        let captured = events.clone();
+        let emit: Emit = Arc::new(move |event| captured.lock().unwrap().push(event));
+        run_chain(engines(), &input, &output, &temp, &plan, &[], false, &emit).unwrap();
+        let root = assert_only_folder(&output, "content");
+        assert_eq!(children(&root), vec![root.join("archive")]);
+        assert_eq!(fs::read(root.join("archive/next.zip")).unwrap(), next);
+        assert_eq!(fs::read(root.join("archive/content.dat")).unwrap(), b"real PEA content");
+        assert!(children(&root.join("archive/empty")).is_empty());
+        assert_eq!(all_files(&root).len(), 2);
+        assert!(events.lock().unwrap().iter().any(|e| matches!(e, Event::Log(text) if text.contains("内容目录"))));
+        assert!(!events.lock().unwrap().iter().any(|e| matches!(e, Event::WorkProgress(p) if p.phase == "extract" && p.layer == Some(2))));
+        assert_eq!(fs::read(&input).unwrap(), original);
         assert_clean(&temp);
     }
 }

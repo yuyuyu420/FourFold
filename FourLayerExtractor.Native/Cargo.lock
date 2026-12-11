@@ -289,7 +289,7 @@ dependencies = [
 
 [[package]]
 name = "fourlayer-native"
-version = "2.4.5"
+version = "2.4.6"
 dependencies = [
  "aes",
  "anyhow",
