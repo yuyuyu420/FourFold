@@ -8,6 +8,10 @@ Since 2.3.0 the UI is **Flutter 3.50** on top of the original Rust crypto/extrac
 pipeline, compiled to `fourlayer_native.dll` and driven through a small C ABI that
 exchanges JSON. Renamed to **FourFold** in 2.4.0.
 
+## Output layout (2.4.5+6)
+
+With the third-layer archive-name folder enabled, the folder contains only results from the last layer actually extracted. Relative paths, filenames and explicit empty directories are preserved; earlier-layer sidecars are not collected. If that layer yields multiple archive branches, each keeps its existing `<archive>_解压结果` branch directory so same-named files from different archives are not merged or renamed. A conflict that cannot be represented inside a single branch (such as a case-only directory collision on Windows) fails and preserves the input. If the outer result folder already exists, a numbered sibling avoids overwriting it.
+
 ## Build
 
 ```powershell

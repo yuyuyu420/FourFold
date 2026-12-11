@@ -4,9 +4,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fourfold/state.dart';
 
-// Run from FourFold with FOURFOLD_NATIVE_BRIDGE_TEST=1. FOURFOLD_DATA must be
-// <workspace>/.task-artifacts/fourfold-245-production-flutter/fixtures/native-settings-bridge
-// and LOCALAPPDATA must be <workspace>/.task-artifacts/fourfold-245-production-flutter/local-appdata.
+// Run from FourFold with FOURFOLD_NATIVE_BRIDGE_TEST=1 and set
+// FOURFOLD_NATIVE_BRIDGE_ROOT to a fresh stage directory under <workspace>/.task-artifacts.
+// FOURFOLD_DATA must be <root>/fixtures/native-settings-bridge and LOCALAPPDATA
+// must be <root>/local-appdata. The audit reserves a separate root for every stage.
 const _optIn = 'FOURFOLD_NATIVE_BRIDGE_TEST';
 const _defaults = ['ikun', '爱坤', '爱坤', 'ikun', '', '', '', ''];
 const _enabled = [true, true, true, true, false, false, false, false];
@@ -212,8 +213,30 @@ void main() {
         reason: 'Uses the Windows release DLL',
       );
       final workspace = Directory.current.parent.resolveSymbolicLinksSync();
-      final artifacts = Directory(
-        '$workspace/.task-artifacts/fourfold-245-production-flutter',
+      final configuredRoot =
+          Platform.environment['FOURFOLD_NATIVE_BRIDGE_ROOT'];
+      expect(
+        configuredRoot,
+        isNotNull,
+        reason: 'Set FOURFOLD_NATIVE_BRIDGE_ROOT explicitly',
+      );
+      expect(configuredRoot, isNotEmpty);
+      final artifacts = Directory(configuredRoot!);
+      expect(artifacts.isAbsolute, isTrue);
+      expect(
+        _normalized(artifacts.path),
+        startsWith('${_normalized('$workspace/.task-artifacts')}/'),
+        reason: 'The bridge root must stay inside workspace .task-artifacts',
+      );
+      expect(
+        artifacts.existsSync(),
+        isTrue,
+        reason: 'Reserve a fresh stage root',
+      );
+      expect(
+        _normalized(artifacts.resolveSymbolicLinksSync()),
+        _normalized(artifacts.path),
+        reason: 'The bridge root must not redirect outside its stage',
       );
       final expectedData = Directory(
         '${artifacts.path}/fixtures/native-settings-bridge',

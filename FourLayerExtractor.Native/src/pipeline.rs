@@ -410,6 +410,7 @@ struct FolderAnchor {
     name: String,
 }
 
+#[derive(Clone)]
 struct StageRoot {
     path: PathBuf,
     anchor: Arc<FolderAnchor>,
@@ -548,10 +549,12 @@ fn run_chain_outputs(
     preparing.finish();
     let mut roots: Vec<StageRoot> = Vec::new();
     let mut completed = Vec::new();
+    let mut terminal_roots: Vec<StageRoot> = Vec::new();
     let mut third_anchors = Vec::new();
     for (index, layer) in layers.iter().enumerate() {
         let mut candidates = Vec::new();
         let mut continuing_roots = Vec::new();
+        let mut stopped_roots = Vec::new();
         if index == 0 {
             candidates.push((input.clone(), None));
         } else {
@@ -559,7 +562,9 @@ fn run_chain_outputs(
                 let scan_emit = progress::scoped(&emit, task_index, Some(layers[index - 1].number));
                 let next = archives(std::slice::from_ref(&root.path), &scan_emit)?;
                 if next.is_empty() {
-                    completed.push(keep_completed_root(root, &scratch.path)?);
+                    let stopped = keep_completed_root(root, &scratch.path)?;
+                    stopped_roots.push(stopped.clone());
+                    completed.push(stopped);
                 } else {
                     for archive in &next {
                         candidates.push((archive.clone(), Some(root.anchor.clone())));
@@ -570,6 +575,7 @@ fn run_chain_outputs(
             candidates.sort_by(|left, right| left.0.cmp(&right.0));
         }
         if candidates.is_empty() {
+            terminal_roots = stopped_roots;
             emit(Event::Log(format!("已完成 {index} 层，未发现后续归档")));
             break;
         }
@@ -653,20 +659,22 @@ fn run_chain_outputs(
             }
         }
         roots = produced;
+        terminal_roots = roots.clone();
         if index > 0 {
             remove_tree(&scratch.path.join(format!("layer{index}")))
                 .context("清理上一层临时内容失败")?;
         }
     }
     roots.extend(completed);
-    ensure!(!roots.is_empty(), "没有完成的解压层");
+    let publication_roots = if folder_per_archive { terminal_roots } else { roots };
+    ensure!(!publication_roots.is_empty(), "没有完成的解压层");
     emit(Event::Status("正在整理最终文件…".into()));
     let sole_third = match (folder_per_archive, third_anchors.as_slice()) {
         (true, [anchor]) => Some(anchor),
         _ => None,
     };
     let mut groups: BTreeMap<PathBuf, (String, Vec<PathBuf>)> = BTreeMap::new();
-    for root in roots {
+    for root in publication_roots {
         let anchor = sole_third.unwrap_or(&root.anchor);
         groups
             .entry(anchor.source.clone())
@@ -687,12 +695,22 @@ fn run_chain_outputs(
         } else {
             output.clone()
         };
+        let preserve_terminal_branches = folder_per_archive && roots.len() > 1;
         for root in roots {
-            mappings.push((root, target.clone()));
+            let branch_target = if preserve_terminal_branches {
+                target.join(root.file_name().context("最终层分支缺少结果目录名")?)
+            } else {
+                target.clone()
+            };
+            mappings.push((root, branch_target));
         }
     }
     let publish_started = Instant::now();
-    publish_reported(&mappings, &output, &emit)?;
+    if folder_per_archive {
+        publish_raw_reported(&mappings, &output, &emit)?;
+    } else {
+        publish_reported(&mappings, &output, &emit)?;
+    }
     emit(Event::Log(format!(
         "整理输出耗时 {:.1} 秒",
         publish_started.elapsed().as_secs_f64()
@@ -1023,7 +1041,11 @@ fn publish_with_hook(
 }
 
 fn publish_reported(mappings: &[(PathBuf, PathBuf)], output: &Path, emit: &Emit) -> Result<()> {
-    publish_with_move_reported(mappings, output, || Ok(()), move_publish_entry, Some(emit))
+    publish_with_move_reported(mappings, output, || Ok(()), move_publish_entry, Some(emit), true)
+}
+
+fn publish_raw_reported(mappings: &[(PathBuf, PathBuf)], output: &Path, emit: &Emit) -> Result<()> {
+    publish_with_move_reported(mappings, output, || Ok(()), move_publish_entry, Some(emit), false)
 }
 
 #[cfg(test)]
@@ -1033,7 +1055,7 @@ fn publish_with_move(
     before_files: impl FnOnce() -> Result<()>,
     move_entry: impl Fn(&Path, &Path) -> io::Result<bool>,
 ) -> Result<()> {
-    publish_with_move_reported(mappings, output, before_files, move_entry, None)
+    publish_with_move_reported(mappings, output, before_files, move_entry, None, true)
 }
 
 fn publish_with_move_reported(
@@ -1042,6 +1064,7 @@ fn publish_with_move_reported(
     before_files: impl FnOnce() -> Result<()>,
     move_entry: impl Fn(&Path, &Path) -> io::Result<bool>,
     emit: Option<&Emit>,
+    rename_collisions: bool,
 ) -> Result<()> {
     let scanning = emit.map(|emit| Reporter::new(emit, "scan", "items", None));
     let _guard = PUBLISH_GATE.lock().map_err(|_| anyhow!("最终输出锁异常"))?;
@@ -1063,14 +1086,24 @@ fn publish_with_move_reported(
             root.display()
         );
         source_directories.insert(root.clone(), publish_path_identity(root)?);
-        directories
-            .entry(publish_key(target))
-            .or_insert_with(|| PublishDirectory {
-                path: target.clone(),
-                sources: Vec::new(),
-            })
-            .sources
-            .push(root.clone());
+        let target_key = publish_key(target);
+        if let Some(existing) = directories.get_mut(&target_key) {
+            ensure!(
+                rename_collisions || existing.path == *target,
+                "最终结果目录存在仅大小写不同的原始路径：{} 与 {}",
+                existing.path.display(),
+                target.display()
+            );
+            existing.sources.push(root.clone());
+        } else {
+            directories.insert(
+                target_key,
+                PublishDirectory {
+                    path: target.clone(),
+                    sources: vec![root.clone()],
+                },
+            );
+        }
         for source in tree(root)? {
             if let Some(progress) = &scanning { progress.advance(1); }
             let metadata = fs::symlink_metadata(&source)?;
@@ -1083,14 +1116,24 @@ fn publish_with_move_reported(
             let path = parent.join(source.file_name().context("结果内容缺少名称")?);
             if metadata.is_dir() {
                 source_directories.insert(source.clone(), publish_path_identity(&source)?);
-                directories
-                    .entry(publish_key(&path))
-                    .or_insert_with(|| PublishDirectory {
-                        path,
-                        sources: Vec::new(),
-                    })
-                    .sources
-                    .push(source);
+                let directory_key = publish_key(&path);
+                if let Some(existing) = directories.get_mut(&directory_key) {
+                    ensure!(
+                        rename_collisions || existing.path == path,
+                        "最终层目录存在仅大小写不同的原始路径：{} 与 {}",
+                        existing.path.display(),
+                        path.display()
+                    );
+                    existing.sources.push(source);
+                } else {
+                    directories.insert(
+                        directory_key,
+                        PublishDirectory {
+                            path,
+                            sources: vec![source],
+                        },
+                    );
+                }
             } else {
                 ensure!(metadata.is_file(), "结果含非常规文件：{}", source.display());
                 candidates.push((
@@ -1126,6 +1169,9 @@ fn publish_with_move_reported(
             );
         }
         if directories.contains_key(&key) || !assigned.insert(key) {
+            if !rename_collisions {
+                bail!("最终层原始目录树存在路径冲突：{}", file.target.display());
+            }
             let parent = file.target.parent().context("结果文件缺少父目录")?;
             let stem = file.target.file_stem().context("结果文件缺少名称")?;
             let mut suffix = 2usize;

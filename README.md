@@ -1,151 +1,89 @@
-<p align="center"><img src="docs/images/fourfold-logo.png" alt="FourFold" width="112"></p>
+# FourFold · 多层归档一键解压
 
-<h1 align="center">FourFold · 多层归档一键解压</h1>
-
-<p align="center">Windows 桌面工具：逐层解密、逐层解压，把最终内容和附带文件整理到一个结果目录。</p>
-
-<p align="center">
-  <a href="https://github.com/yuyuyu420/FourFold/releases/tag/v2.4.5"><img alt="release" src="https://img.shields.io/github/v/release/yuyuyu420/FourFold?label=release"></a>
-  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4">
-  <img alt="UI" src="https://img.shields.io/badge/UI-Flutter-02569B">
-  <img alt="core" src="https://img.shields.io/badge/core-Rust-000000">
-</p>
-
-FourFold 将常见的 PEA / Paranoia → ZIP → ZIP → 7z 流程合成一次任务，最多可配置八层，每层独立选择引擎与密码。界面采用 Flutter，解密、解压和文件整理由 Rust 核心处理；运行成品无需安装 Flutter、Rust、Python 或 .NET。
-
-当前版本为 **2.4.5（构建 2.4.5+6，原版本覆盖更新）**。本次恢复外层文件 Ctrl / Shift 多选和完整批量提交，修复同版本运行缓存复用旧程序及重复输出目录，增加逐任务结果路径，并让解密、解压、扫描和整理都有对应的阶段进度与速度。完整记录见 [更新日志](CHANGELOG.md) 和 [2.4.5 发布说明](RELEASE-NOTES-2.4.5.zh-CN.md)。
+Windows 10 1809+ / Windows 11 x64 桌面工具，Flutter 界面与 Rust 核心协作处理最多八层归档。
+当前版本 2.4.5（构建 2.4.5+6）。运行成品无需安装 Flutter、Rust、Python 或 .NET。
 
 ## 下载
 
 | 文件 | 用途 |
 | --- | --- |
-| [FourFold-2.4.5.exe](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5.exe) | 单文件程序，直接运行 |
-| [FourFold-2.4.5-portable.zip](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-portable.zip) | EXE、便携配置、默认预设、说明和公开验证报告 |
-| [FourFold-2.4.5-source.zip](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-source.zip) | 已验收产品/测试源码、依赖锁、引擎与合成夹具，附校准文档 |
-| [FourFold-2.4.5-sha256.json](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-sha256.json) | 所有发布资产的字节数和 SHA256（清单自身除外） |
-| [FourFold-2.4.5-verification.json](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-verification.json) | 构建摘要、测试计数、样本结果及验证范围 |
-| [FourFold-2.4.5-evidence.zip](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-evidence.zip) | 公开测试日志、遥测、布局记录与示例截图 |
+| [FourFold-2.4.5.exe](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5.exe) | 单文件 Windows x64 程序 |
+| [FourFold-2.4.5-portable.zip](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-portable.zip) | EXE、便携默认配置与公开说明 |
+| [FourFold-2.4.5-source.zip](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-source.zip) | 已验收源码逐字节不变，刷新根文档 |
+| [FourFold-2.4.5-sha256.json](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-sha256.json) | 发布资产 SHA256，清单自身除外 |
+| [FourFold-2.4.5-verification.json](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-verification.json) | 仅公开计数、绑定摘要和范围说明 |
+| [FourFold-2.4.5-evidence.zip](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/FourFold-2.4.5-evidence.zip) | 脱敏日志、数值遥测和当前合成 GUI 截图 |
+| [RELEASE-NOTES-2.4.5.zh-CN.md](https://github.com/yuyuyu420/FourFold/releases/download/v2.4.5/RELEASE-NOTES-2.4.5.zh-CN.md) | 本次发布说明 |
 
-运行环境：Windows 10 1809+ / Windows 11 x64。升级时先退出旧程序，备份自己的 `passwords.json`，再替换 EXE。已有便携目录中的密码库继续使用自己的版本，ZIP 内的 `passwords.json` 是默认预设。
-
-本次 r3 EXE（构建 `2.4.5+6`，29,507,072 字节）的 SHA256：
-
-~~~text
-b0db2c27ad0057899e5dd91a2e85801546fce4c55bd7850e569573b2fed515d7
-~~~
-
-可用 PowerShell 检查：
-
-~~~powershell
-Get-FileHash .\FourFold-2.4.5.exe -Algorithm SHA256
-~~~
-
-## 界面与进度
-
-<p><img src="docs/images/fourfold-light.png" alt="浅色主题，解压阶段百分比与读写速度的测试场景" width="49%"> <img src="docs/images/fourfold-dark.png" alt="深色主题，解压阶段百分比与读写速度的测试场景" width="49%"></p>
-
-图中为合成测试场景，示例数值用于展示布局。任务运行时显示实际测量值，真实双文件 GUI 的验证结果见下方“实测与验证”。
-
-| 阶段 | 进度依据 | 速度 |
-| --- | --- | --- |
-| 解密 | 已输出明文字节 / 已知明文总量 | 明文字节/秒 |
-| 解压 | 7-Zip 实际百分比；其他引擎按可用信息显示 | 引擎进程家族逻辑读取、写入字节/秒 |
-| 扫描 | 已扫描项；总量未知时显示不定进度 | 项/秒 |
-| 整理输出 | 实际校验与放置步骤的已完成项 / 总项数 | 项/秒 |
-
-**百分比表示当前阶段**。后续嵌套归档在处理中逐步发现，因此阶段进度与“已完成任务 / 总任务数”分别显示。未知总量显示“计算中”和不定进度；重试开始新的阶段计量。逻辑 IO 统计与物理磁盘带宽是不同指标。
-
-## 开始使用
-
-1. 点击“外层文件”的“选择…”，用 Ctrl / Shift 一次选择多个文件，界面显示所选数量；取消重选保留原列表。按需要选择输出和临时目录。输出留空时跟随输入所在目录，临时目录留空时跟随有效输出目录。
-2. 勾选需要的层，为每层选择 Auto、PEA、7-Zip 或 Paranoia，再填写密码或引用密码库。
-3. 设置并发数和“按第三层归档名建文件夹”等选项，点击“开始解压”。
-4. 运行区域显示当前任务、层、阶段、百分比和速度。完成后，在每项任务的“最终输出目录”下打开该任务的实际路径。
-5. 排查问题时点击“导出日志…”。失败日志和手动导出使用同一诊断格式，对已知密码进行脱敏。
-
-默认开启前四层，八个层位的引擎均为 Auto；前四层密码顺序为 `ikun → 爱坤 → 爱坤 → ikun`。后四层默认关闭，输出和临时路径留空，“成功后删除原文件”默认关闭。手动引擎、显式空密码、自定义预设和额外启用层均可配置。
-
-### 输出目录规则
-
-勾选第三层归档名目录时，最终内容和前层教程等附带文件统一收进该目录。例如第三层归档名是 `作品合集.zip`：
+EXE 为 29,514,240 字节，SHA256：
 
 ~~~text
-输出目录/
-└─ 作品合集/
-   ├─ 最终文件.txt
-   ├─ 教程.txt
-   └─ 归档真实子目录/
-      └─ 内容.txt
+6c0ebb6980ab3dbf88f5b125f76370d82fb560bef65ec66d6a6940f42b41296d
 ~~~
 
-保留归档真实子目录和合法空目录；已有同名结果使用编号处理，例如 `作品合集 (2)`。每项任务保存自己的结果路径，任务上的打开按钮使用该精确路径。关闭第三层目录选项时，内容直接整理到输出目录。
+升级前退出旧程序并备份自己的 passwords.json；保留自己的配置，再替换 EXE。
 
-### 便携配置与启动缓存
+## 使用和默认配置
 
-便携 ZIP 附带：
+1. 用 Ctrl / Shift 选择一个或多个外层文件，设置需要的层、引擎与密码预设。
+2. 输出留空时跟随输入目录，临时目录留空时跟随有效输出目录。
+3. 点击开始，按当前阶段查看百分比与速度；完成后从每项任务的最终输出目录打开精确路径。
 
-~~~ini
-DataDir=portable
-KeepRuntime=1
-~~~
+默认开启前四层，八个层位均选 Auto，后四层默认关闭；前四层默认密码顺序为 ikun → 爱坤 → 爱坤 → ikun。
+成功后删除原文件默认关闭。便携 ZIP 内 FourFold.ini 指定 DataDir=exe/portable 并保留运行缓存；
+已有配置持续使用自己的版本。FOURFOLD_DATA 可显式指定数据目录，RAM 盘为依赖 ImDisk 的可选功能。
 
-在目录可写时，配置与运行缓存存于 EXE 同目录。缓存标记同时检查版本与内嵌运行包内容，同版本覆盖 EXE 后也会刷新旧运行包。单独下载 EXE、未附带 INI 时，固定磁盘默认使用 `%LOCALAPPDATA%\FourFold`，可写移动磁盘默认使用 EXE 同目录。`FOURFOLD_DATA` 可显式指定数据目录。配置直接读写所选目录中的 `passwords.json`。
+## 输出结果规则
 
-密码库以 JSON 保存，升级时保留自己的文件。RAM 盘为可选功能，依赖已安装的 ImDisk。
+启用按第三层归档名建目录时，只有最后实际层的结果树进入第三层归档名目录。多个终止归档保留现有分支目录，单分支直接放入目标目录；归档内相对路径、名称和合法空目录保持原样。只对外层目标目录的碰撞编号，内部同名冲突使任务明确失败并保留原内容。发布内容以最后实际解压层的结果树为准，前层附件不进入该结果。
 
-## 2.4.5 实测与验证
+## 当前构建验证
 
-本节数据绑定构建批次 `multiselect-245-b6-r3-20261211`（`2.4.5+6`，r3），构建、原生测试、Flutter 测试、实样本和原始源码快照收据均指向同一 EXE、DLL 与源码指纹。样本为 `12-2-4919.mp4.enc`，以下为该 r3 DLL 的一次标准 harness 测量：
+5129 当前实测只发布第四层 32 个终止归档分支的结果树，共 1,148 个文件；第三层原始树及前层附件不进入该结果。
+Windows 文件系统无法表示的原归档字符由 7-Zip 在解出时映射；这里的名称与相对路径一致性针对引擎实际落地的结果树，
+不声称原归档中的 Windows 非法名称逐码点相同。独立参考 provenance 已记录归档分支与实际落地树的来源绑定，完整清单仅留本地。
 
-| 指标 | 最终结果 |
+| 指标 | 当前构建实际结果 |
 | --- | ---: |
-| 总处理耗时 | **43.7070511 秒** |
-| 整理输出耗时（日志） | **11.2 秒** |
-| 输出文件 | **15,330** |
-| 输出字节 | **2,210,447,950** |
-| 结果目录内目录数 | **223** |
-| 文件路径及 SHA256 | 全部一致，缺失 / 多余 / 变更均为 0 |
-| 顶层结果目录 | 仅 `12-1-4919` |
+| 样本 | 5129 |
+| 第四层终止归档分支 | 32 |
+| 输出文件数 | 1,148 |
+| 输出总字节 | 100,677,286 |
+| 结果目录数 | 104 |
+| 总处理耗时 | 145.904675 秒 |
+| 整理输出耗时 | 0.800000 秒 |
+| 独立完整参考文件/字节/目录 | 1,148 / 100,677,286 / 104 |
+| 缺失/多余文件、字节与哈希差异 | 0 / 0 / 0 / 0 |
+| 缺失/多余目录 | 0 / 0 |
+| 空目录参考/实际/缺失/多余 | 0 / 0 / 0 / 0 |
 
-与历史单目录记录 55.1758012 秒、整理 22.8 秒相比，总耗时约减少 **20.8%**，整理约减少 **50.9%**。本轮未重跑历史基线；采用普通 Windows 缓存，哈希计算位于处理计时之外，数据仅代表本次样本和环境。
 
-- 原生：9 个测试 suite，122 通过、0 失败、3 忽略。
-- Flutter：59 通过、0 跳过，含全部 10 项生产 DLL 配置桥接及 golden 测试；analyze 无问题。
-- 当前 r3 源码单任务/双任务数值布局检查通过，视口为 1164 × 801、浅色主题；布局收据与本轮构建指纹一致。
-- 真实 GUI：从 r3 EXE 的精确 payload 解出隔离 runtime，核对新 PID 和所加载 DLL；原生选择器一次提交两个文件，两项四层合成任务均成功、失败 0。两个任务各自的精确目录打开、含两个输入的日志导出、原文件保留和 scratch 清理通过。
-- 同版本缓存 helper：6/6 通过；仅版本标记的负对照使两项回归按预期失败。这是 helper 级验证。
+原生测试 125 通过、0 失败、3 忽略（9 suites）；Flutter 59 通过、0 跳过，包含 10 项生产 DLL 桥接；analyze 退出码 0。单任务和多任务布局收据均已绑定本构建。GUI 启动方式为 isolated-extracted-runtime，主 GUI 为隔离 runtime，DLL 一致、输入保留、逐任务精确路径打开及 scratch 清理均通过。独立便携入口两次启动通过：旧缓存替换、热缓存复用、16 个 payload 成员逐一匹配，运行 DLL 一致且两次正常退出。本轮图像工具实际调用失败，当前截图未完成视觉审阅；采用当前单任务/多任务布局与 overflow 数值断言及截图哈希的替代证据，未声称实际视觉审阅。
 
-本轮未执行便携启动器入口，完整启动流程尚未验收；EXE 中的精确 payload 与最终 DLL 已独立校验。r3 截图已留存并核对 SHA256，数值布局检查已通过；实际截图视觉审阅尚未完成，当前图像工具调用失败已记录。物理跨卷发布未实测，复制回退与回滚有回归覆盖。
+- 计时来自本次 5129 样本的一次运行，使用普通 Windows 缓存，处理结束后的哈希计算不计入耗时。
+- 逻辑进程家族 IO 速度与物理磁盘带宽分别计量；当前阶段百分比和整批任务完成数分别显示。
+- 主 GUI 使用当前 EXE 中精确 payload 解出的隔离 runtime；独立便携启动器另行完成旧缓存替换与热缓存复用两次真实启动。
+- 完整逐路径清单和真实样本成员名称仅留本地；公开对照仅含文件/目录总量和差异计数。
+- Independent from the Rust pipeline: ManagedBench decrypt uses its existing legacy C# FourLayerExtractor.dll ParanoiaV4 implementation; this is not a separately reimplemented cryptographic oracle.
+- Archive restoration uses the SHA256-bound historical 7-Zip engine, with its Windows filename behavior. One ZIP member containing invalid Windows question marks is materialized with underscores; both raw and filesystem names are preserved internally.
+- The reference includes only the 32 fourth-layer archive branches. Earlier-layer files, tutorial attachments, and three ordinary DOCX ZIP containers are excluded.
+- No ZIP/ZIP64 comment or offset repair was needed for this input; original independently decrypted archives were accepted by 7-Zip.
+- The file comparison proves byte length and SHA256 equality, path equality, full directory equality and empty-directory equality. Timestamps, ACLs and application behavior are outside this comparison.
 
-## 源码与构建
+## 源码和构建
 
-~~~text
-FourFold/                    Flutter 界面、状态、诊断和测试
-FourLayerExtractor.Native/   Rust 核心、FFI、进度、解密与整理管线
-portable/                    单文件启动器和打包脚本
-FourLayerExtractor/          C# 参考实现与内置解压引擎
-~~~
-
-需要 Windows x64、Flutter/Dart（项目 SDK 下限 Dart 3.9）、Rust stable、`x86_64-pc-windows-gnullvm`、LLVM-MinGW、Visual Studio C++ Build Tools 和 PowerShell 7。构建入口：
+需要 Windows x64、Flutter/Dart（Dart 3.9+）、Rust stable、x86_64-pc-windows-gnullvm、LLVM-MinGW、
+Visual Studio C++ Build Tools 和 PowerShell 7。先在 FourFold 下执行 flutter pub get，再从仓库根目录运行：
 
 ~~~powershell
-cd FourFold
-flutter pub get
-cd ..
 pwsh -File portable/tools/build-release.ps1 -FlutterPath flutter -OutputDir dist/local-build
-~~~
-
-Rust 工具链位置由 `FOURLAYER_TOOLCHAIN_ROOT`、`FOURLAYER_LLVM_MINGW_BIN` 或脚本参数提供，详见 [原生构建脚本](FourLayerExtractor.Native/tools/native-build.ps1)。
-
-公开 `FourFold-2.4.5-source.zip` 在 r3 已验收源码快照上刷新文档，含产品源码、测试、依赖锁、引擎和完整合成加密夹具；产品/测试源码与验收快照逐成员一致。包内根 README、更新日志、发布说明和图片使用校准文档，原构建说明保存在 `BUILD-SNAPSHOT.md`。公开源码包哈希见发布 SHA256 清单。依赖合成夹具的原生测试使用该源码快照；默认分支与 `v2.4.5` 标签的产品源码同步在发布时复核。
-
-~~~powershell
 pwsh -File FourLayerExtractor.Native/tools/native-build.ps1 -CargoArgs @('test','--locked')
 cd FourFold
 flutter analyze
 flutter test
 ~~~
 
-生产 DLL 配置桥接需显式启用并按 [测试文件](FourFold/test/native_settings_bridge_test.dart) 指定的隔离路径布置夹具；普通 `flutter test` 默认跳过这些 opt-in 用例。上述 59 项成绩来自启用生产桥接的 r3 验收。
-
-完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+生产 DLL 桥接显式设置 FOURFOLD_NATIVE_BRIDGE_TEST=1、FOURFOLD_NATIVE_BRIDGE_ROOT 为工作区 .task-artifacts 下的新 stage 根，
+FOURFOLD_DATA 为其 fixtures/native-settings-bridge、LOCALAPPDATA 为其 local-appdata。普通测试默认跳过 opt-in 桥接。
+公开源码包的产品/测试成员与已验收快照逐字节一致；根文档刷新，原构建 README 保存在 BUILD-SNAPSHOT.md。
+详细变化见 [更新日志](CHANGELOG.md) 和 [发布说明](RELEASE-NOTES-2.4.5.zh-CN.md)。

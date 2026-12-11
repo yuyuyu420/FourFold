@@ -1,60 +1,44 @@
-# FourFold 2.4.5 · 目录整理、阶段进度与速度更新
+# FourFold 2.4.5 发布说明
 
-本次覆盖原 `v2.4.5`，应用版本为 `2.4.5+6`，构建批次为 `multiselect-245-b6-r3-20261211`（r3）。EXE、portable、source、校验文件、验证报告和发布说明继续使用原下载名称，发布时以本轮验收产物覆盖。构建、测试、样本和原始源码快照收据均绑定本轮 EXE、DLL 与源码指纹。
+构建 2.4.5+6，验收批次 rawtree-final-5129-245-b6-20261212-04。发布结果由后续实际发布收据记录。
 
-## 修复与改进
+## 结果树与进度
 
-- **恢复文件多选**：外层“选择…”支持 Ctrl / Shift 选择多个文件，按有序数组保存全部路径并完整提交批量任务；显示数量，取消重选保留旧选择。
-- **同版本更新缓存**：运行缓存同时检查版本和内嵌 payload 内容，替换同版本 EXE 后刷新旧运行包。
+启用按第三层归档名建目录时，只有最后实际层的结果树进入第三层归档名目录。多个终止归档保留现有分支目录，单分支直接放入目标目录；归档内相对路径、名称和合法空目录保持原样。只对外层目标目录的碰撞编号，内部同名冲突使任务明确失败并保留原内容。发布内容以最后实际解压层的结果树为准，前层附件不进入该结果。
 
-- **统一结果目录**：勾选第三层归档名目录后，最终内容、前层教程及附带文件收进同一个第三层目录。保留归档真实子目录和合法空目录，已有同名结果按编号处理。
-- **逐任务输出路径**：每项任务保存并显示自己的实际路径；任务打开按钮打开该精确路径，导出诊断列出逐任务最终输出目录。
-- **阶段百分比**：显示当前任务、层和阶段。解密按明文字节，7-Zip 解压按真实百分比；未知总量保持不定进度，整理按实际校验/放置项计量。任务数量单独显示。
-- **各阶段速度**：解密显示明文字节速度；解压显示引擎进程家族逻辑写入和读取速度；扫描、准备、整理显示项/秒。逻辑 IO 与物理磁盘带宽是不同指标。
-- **整理性能**：祖先目录仅需 directory/reparse 属性时改用 `GetFileAttributesW`。保留文件身份、长度、目录清单、无覆盖提交、碰撞与回滚检查。
-- **进度边界**：逐任务合并遥测，新阶段和重试重新计量；处理乱序、累计 IO 回退、同毫秒及短暂统计缺失；阶段完成和任务成功分别确认。
-- **延续已有修复**：原生保存对话框、Unicode 路径和取消、Shell 目录打开；Auto 默认、`ikun / 爱坤` 预设、显式空密码和额外层配置；输出/临时路径自动规则和脱敏诊断。
+解密按明文字节报告速度，解压按引擎实际进度和进程家族逻辑读写报告速度；扫描和整理按实际项数报告进度。
+未知总量显示不定进度。测试桥接使用每个 stage 独立的 fixture root，旧失败证据原样保留。
 
-## 最终实测
+## 本次样本和独立对照
 
-输入：`12-2-4919.mp4.enc`；本次 r3 DLL 标准 harness 单次结果：
-
-| 指标 | 结果 |
+| 指标 | 当前构建实际结果 |
 | --- | ---: |
-| 总处理耗时 | **43.7070511 秒** |
-| 整理输出日志耗时 | **11.2 秒** |
-| 文件 / 字节 | **15,330 / 2,210,447,950** |
-| 目录数 | **223** |
-| 路径及 SHA256 | 全部一致，缺失 / 多余 / 变更为 0 |
-| 顶层结果目录 | 仅 `12-1-4919` |
+| 样本 | 5129 |
+| 第四层终止归档分支 | 32 |
+| 输出文件数 | 1,148 |
+| 输出总字节 | 100,677,286 |
+| 结果目录数 | 104 |
+| 总处理耗时 | 145.904675 秒 |
+| 整理输出耗时 | 0.800000 秒 |
+| 独立完整参考文件/字节/目录 | 1,148 / 100,677,286 / 104 |
+| 缺失/多余文件、字节与哈希差异 | 0 / 0 / 0 / 0 |
+| 缺失/多余目录 | 0 / 0 |
+| 空目录参考/实际/缺失/多余 | 0 / 0 / 0 / 0 |
 
-与历史单目录 55.1758012 秒 / 整理 22.8 秒相比约减少 **20.8% / 50.9%**。历史基线本轮未重跑；普通 Windows 缓存下单次测量，哈希计算位于计时之外，数据仅代表本次样本和环境。
 
-## 验证与范围
+原生测试 125 通过、0 失败、3 忽略（9 suites）；Flutter 59 通过、0 跳过，包含 10 项生产 DLL 桥接；analyze 退出码 0。单任务和多任务布局收据均已绑定本构建。GUI 启动方式为 isolated-extracted-runtime，主 GUI 为隔离 runtime，DLL 一致、输入保留、逐任务精确路径打开及 scratch 清理均通过。独立便携入口两次启动通过：旧缓存替换、热缓存复用、16 个 payload 成员逐一匹配，运行 DLL 一致且两次正常退出。本轮图像工具实际调用失败，当前截图未完成视觉审阅；采用当前单任务/多任务布局与 overflow 数值断言及截图哈希的替代证据，未声称实际视觉审阅。
 
-- 原生：9 suites，122 通过、0 失败、3 忽略。
-- Flutter：59 通过、0 跳过，含 golden 测试；10 项生产 DLL 配置桥接全部通过；analyze 无问题。
-- 当前 r3 源码单任务/双任务数值布局检查通过，视口为 1164 × 801、浅色主题；相关收据均绑定本轮构建。
-- 真实 GUI：从 r3 EXE 的精确 payload 解出隔离 runtime，核对新 PID 和所加载 DLL；原生对话框一次提交两个文件，成功 2、失败 0。各任务精确目录打开、含两个输入的日志导出、原文件保留及 scratch 清理通过。
-- 同版本缓存 helper 6/6 通过；仅版本标记的负对照使两项回归按预期失败。该结果为 helper 级验证，便携启动器入口本轮未执行，完整启动流程尚未验收；精确内嵌 payload 和最终 DLL 已独立核验。
-- r3 截图及 SHA256 已留存，实际截图视觉审阅尚未完成，当前图像工具调用失败已记录。README 中的浅深色图片为合成测试场景，示例数值用于展示布局。物理跨卷发布未实测，复制回退和回滚有回归覆盖。
-- FFI 轮询可合并掉解密最终快照。本样本记录该末帧未观察到；完成依据为精确累计 1,489,954,914 明文字节、完整性成功日志及后续解压。
+## 验证范围和限制
 
-## 下载与升级
+- 计时来自本次 5129 样本的一次运行，使用普通 Windows 缓存，处理结束后的哈希计算不计入耗时。
+- 逻辑进程家族 IO 速度与物理磁盘带宽分别计量；当前阶段百分比和整批任务完成数分别显示。
+- 主 GUI 使用当前 EXE 中精确 payload 解出的隔离 runtime；独立便携启动器另行完成旧缓存替换与热缓存复用两次真实启动。
+- 完整逐路径清单和真实样本成员名称仅留本地；公开对照仅含文件/目录总量和差异计数。
+- Independent from the Rust pipeline: ManagedBench decrypt uses its existing legacy C# FourLayerExtractor.dll ParanoiaV4 implementation; this is not a separately reimplemented cryptographic oracle.
+- Archive restoration uses the SHA256-bound historical 7-Zip engine, with its Windows filename behavior. One ZIP member containing invalid Windows question marks is materialized with underscores; both raw and filesystem names are preserved internally.
+- The reference includes only the 32 fourth-layer archive branches. Earlier-layer files, tutorial attachments, and three ordinary DOCX ZIP containers are excluded.
+- No ZIP/ZIP64 comment or offset repair was needed for this input; original independently decrypted archives were accepted by 7-Zip.
+- The file comparison proves byte length and SHA256 equality, path equality, full directory equality and empty-directory equality. Timestamps, ACLs and application behavior are outside this comparison.
 
-- `FourFold-2.4.5.exe`：单文件程序。
-- `FourFold-2.4.5-portable.zip`：程序、INI、默认预设、说明和公开报告。配置为 `DataDir=portable`、`KeepRuntime=1`。
-- `FourFold-2.4.5-source.zip`：在 r3 已验收源码快照上刷新根 README、更新日志、发布说明和图片，含依赖锁、引擎和合成夹具；产品/测试源码与验收快照逐成员一致，原构建说明保留于 `BUILD-SNAPSHOT.md`。默认分支与 `v2.4.5` 标签的源码同步在发布时复核。
-- `FourFold-2.4.5-verification.json`：公开验证摘要。
-- `FourFold-2.4.5-evidence.zip`：公开测试日志、遥测和布局证据。
-- `FourFold-2.4.5-sha256.json`：所有发布资产（清单自身除外）的字节数与 SHA256。
-
-升级前退出旧程序，备份自己的 `passwords.json`，再替换 EXE。已有配置继续保留自己的文件；portable 内为默认预设：前四层开启、全部 Auto，密码依次 `ikun → 爱坤 → 爱坤 → ikun`，输出/临时为空，删除原文件关闭。
-
-r3 EXE（29,507,072 字节）SHA256：
-
-~~~text
-b0db2c27ad0057899e5dd91a2e85801546fce4c55bd7850e569573b2fed515d7
-~~~
-
-公开源码包哈希见发布 SHA256 清单；产品/测试源码与验收快照逐成员一致。公开包包含文档刷新，下载后的字节数与 SHA256 以 `FourFold-2.4.5-sha256.json` 为准。
+公开源码由当前已验收 audit package 派生；产品和测试成员保持原字节，原根 README 保存为 BUILD-SNAPSHOT.md。
+SHA256 清单提供六项资产的校验值；本地 delivery-sha256.json 另含清单自身在内的七项资产。
