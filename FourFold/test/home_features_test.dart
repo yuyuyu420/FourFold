@@ -92,7 +92,15 @@ void main() {
 
     expect(find.byType(MacSwitch), findsNWidgets(3));
     expect(find.byType(MacCheck), findsWidgets);
-    expect(find.text('最终文件放入第三层归档名文件夹'), findsOneWidget);
+    expect(find.text('按倒数第二层归档名建文件夹'), findsOneWidget);
+    expect(find.text('输出目录 / 倒数第二层归档名 / …'), findsOneWidget);
+    final namingHelp = find.byTooltip('按实际处理层数；四层取第三层、六层取第五层、八层取第七层；提前结束按实际层数，仅一层用该层名。');
+    expect(namingHelp, findsOneWidget);
+    await tester.longPress(find.text('按倒数第二层归档名建文件夹'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('四层取第三层、六层取第五层、八层取第七层'), findsOneWidget);
+    expect(state.buildDiagnosticReport(), contains('按倒数第二层归档名建文件夹：true'));
+    expect(state.buildSettings(), containsPair('FolderPerArchive', true));
     expect(find.text('成功后删除最外层原文件'), findsOneWidget);
     expect(find.text('任务 1 / 3'), findsOneWidget);
     expect(find.text('当前阶段 46%'), findsOneWidget);

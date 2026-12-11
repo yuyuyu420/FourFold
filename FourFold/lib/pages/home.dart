@@ -193,11 +193,14 @@ class _HomePageState extends State<HomePage> {
             children: [
               MacSwitch(value: s.folderPerArchive, onChanged: (v) => setState(() => s.setFolderPerArchive(v))),
               const SizedBox(width: 10),
-              Text('最终文件放入第三层归档名文件夹', style: context.texts.bodyMedium),
+              Tooltip(
+                message: '按实际处理层数；四层取第三层、六层取第五层、八层取第七层；提前结束按实际层数，仅一层用该层名。',
+                child: Text('按倒数第二层归档名建文件夹', style: context.texts.bodyMedium),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  s.folderPerArchive ? '输出目录 / 第三层归档名 / …' : '关闭后直接放进输出目录',
+                  s.folderPerArchive ? '输出目录 / 倒数第二层归档名 / …' : '关闭后直接放进输出目录',
                   style: context.texts.bodySmall?.copyWith(color: p.tertiary),
                   overflow: TextOverflow.ellipsis,
                 ),

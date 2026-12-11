@@ -20,7 +20,7 @@ pub struct Settings {
     pub delete_outer: bool,
     pub pea_zip_form: i32,
     pub parallelism: usize,
-    /// true：最终文件放进以第三层归档名新建的文件夹；false：直接放进输出目录。
+    /// true：以最后实际处理层的倒数第二层归档名建文件夹（仅一层用该层名）；false：直接放进输出目录。
     pub folder_per_archive: bool,
 }
 impl Default for Settings {

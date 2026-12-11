@@ -663,7 +663,7 @@ class AppState extends ChangeNotifier {
       ..writeln('输出模式：${automaticOutput ? '自动跟随输入父目录' : '手动指定'}')
       ..writeln('临时目录设置：${temp.trim().isEmpty ? '（自动）' : temp}')
       ..writeln('有效临时目录：$effectiveTemp')
-      ..writeln('按第三层归档名建文件夹：$folderPerArchive')
+      ..writeln('按倒数第二层归档名建文件夹：$folderPerArchive')
       ..writeln('成功后删除原文件：$deleteOuter')
       ..writeln('同时解压：$parallel')
       ..writeln('使用 RAM 盘：$useRam · 容量：$ramMb MB · 挂载：$ramDrive')

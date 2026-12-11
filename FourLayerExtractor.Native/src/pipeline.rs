@@ -414,6 +414,7 @@ struct FolderAnchor {
 struct StageRoot {
     path: PathBuf,
     anchor: Arc<FolderAnchor>,
+    current_archive: Arc<FolderAnchor>,
 }
 
 fn stage_archive(
@@ -491,7 +492,7 @@ pub fn run_chain(
     )
 }
 
-/// folder_per_archive：true 时在输出目录按第三层归档名新建文件夹存放最终文件；
+/// folder_per_archive：true 时按最后实际处理层的倒数第二层归档名建文件夹；仅一层时用该层名；
 /// false 时直接把最终文件放进输出目录。
 pub fn run_chain_folder(
     engines: &Engines,
@@ -550,7 +551,6 @@ fn run_chain_outputs(
     let mut roots: Vec<StageRoot> = Vec::new();
     let mut completed = Vec::new();
     let mut terminal_roots: Vec<StageRoot> = Vec::new();
-    let mut third_anchors = Vec::new();
     for (index, layer) in layers.iter().enumerate() {
         let mut candidates = Vec::new();
         let mut continuing_roots = Vec::new();
@@ -567,7 +567,8 @@ fn run_chain_outputs(
                     completed.push(stopped);
                 } else {
                     for archive in &next {
-                        candidates.push((archive.clone(), Some(root.anchor.clone())));
+                        let parent = if folder_per_archive { &root.current_archive } else { &root.anchor };
+                        candidates.push((archive.clone(), Some(parent.clone())));
                     }
                     continuing_roots.push((root, next));
                 }
@@ -583,15 +584,17 @@ fn run_chain_outputs(
         fs::create_dir(&stage)?;
         let mut produced = Vec::new();
         for (archive, inherited) in candidates {
-            // Freeze the third processed archive's identity before any MP4/ZIP repair.
-            // Shorter chains use the last archive actually processed instead.
-            let anchor = if index < 3 {
-                Arc::new(FolderAnchor {
-                    source: archive.clone(),
-                    name: archive_name(&archive),
-                })
+            // Preserve archive identity before repair or staging moves alter its path.
+            let current_archive = Arc::new(FolderAnchor {
+                source: archive.clone(),
+                name: archive_name(&archive),
+            });
+            let anchor = if folder_per_archive {
+                inherited.unwrap_or_else(|| current_archive.clone())
+            } else if index < 3 {
+                current_archive.clone()
             } else {
-                inherited.context("后续解压层缺少第三层归档名称")?
+                inherited.context("后续解压层缺少归档身份")?
             };
             let destination = if index == 0 {
                 stage.clone()
@@ -632,12 +635,10 @@ fn run_chain_outputs(
                 layer.number,
                 layer_started.elapsed().as_secs_f64()
             )));
-            if index == 2 {
-                third_anchors.push(anchor.clone());
-            }
             produced.push(StageRoot {
                 path: destination,
                 anchor,
+                current_archive,
             });
         }
         for (root, consumed) in continuing_roots {
@@ -669,13 +670,9 @@ fn run_chain_outputs(
     let publication_roots = if folder_per_archive { terminal_roots } else { roots };
     ensure!(!publication_roots.is_empty(), "没有完成的解压层");
     emit(Event::Status("正在整理最终文件…".into()));
-    let sole_third = match (folder_per_archive, third_anchors.as_slice()) {
-        (true, [anchor]) => Some(anchor),
-        _ => None,
-    };
     let mut groups: BTreeMap<PathBuf, (String, Vec<PathBuf>)> = BTreeMap::new();
     for root in publication_roots {
-        let anchor = sole_third.unwrap_or(&root.anchor);
+        let anchor = &root.anchor;
         groups
             .entry(anchor.source.clone())
             .or_insert_with(|| (anchor.name.clone(), Vec::new()))
@@ -687,7 +684,7 @@ fn run_chain_outputs(
     let mut folders = FinalFolders::default();
     let mut mappings = Vec::new();
     for (name, roots) in groups.into_values() {
-        // 关闭“按第三层归档名建文件夹”时，最终文件直接落在输出目录里。
+        // 关闭按倒数第二层归档名建文件夹时，最终文件直接落在输出目录里。
         let target = if folder_per_archive {
             let target = reserve_target(&output, &name)?;
             folders.paths.push(target.clone());

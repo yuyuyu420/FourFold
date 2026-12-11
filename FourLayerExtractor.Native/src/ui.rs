@@ -1511,7 +1511,7 @@ impl App {
         self.button("选择文件夹…", CHOOSE_OUTPUT, 478, 246, 106, CONTROL_H);
         self.folder = self.control(
             "BUTTON",
-            "最终文件放入第三层归档名文件夹（不勾选则直接放输出目录）",
+            "按倒数第二层归档名建文件夹（不勾选则直接放输出目录）",
             WS_TABSTOP | BS_AUTOCHECKBOX as u32,
             FOLDER,
             FOLDER_BOX[0],
@@ -2281,7 +2281,7 @@ impl App {
                 let _ = writeln!(report, "输入：{}\r", input.display());
             }
         }
-        let _ = write!(report, "输出目录：{}\r\n中间临时目录：{}\r\n使用 RAM 盘：{}；设置大小：{} MB；已创建盘符：{}\r\n并行数：{}；成功后删除原文件：{}；按第三层归档名建文件夹：{}\r\n当前状态：{}\r\n", text(self.output), text(self.temp), checked(self.use_ram), self.settings.ram_disk_size_mb, self.owned_drive.as_deref().unwrap_or("无"), selection(self.parallel) + 1, checked(self.delete), checked(self.folder), text(self.status));
+        let _ = write!(report, "输出目录：{}\r\n中间临时目录：{}\r\n使用 RAM 盘：{}；设置大小：{} MB；已创建盘符：{}\r\n并行数：{}；成功后删除原文件：{}；按倒数第二层归档名建文件夹：{}\r\n当前状态：{}\r\n", text(self.output), text(self.temp), checked(self.use_ram), self.settings.ram_disk_size_mb, self.owned_drive.as_deref().unwrap_or("无"), selection(self.parallel) + 1, checked(self.delete), checked(self.folder), text(self.status));
         for i in 0..8 {
             let _ = write!(
                 report,

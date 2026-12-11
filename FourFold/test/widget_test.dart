@@ -19,7 +19,7 @@ void main() {
                 child: StatefulBuilder(
                   builder: (context, setState) => MacCheck(
                     value: checked,
-                    label: '最终文件放入第三层归档名文件夹',
+                    label: '按倒数第二层归档名建文件夹',
                     onChanged: (value) => setState(() => checked = value),
                   ),
                 ),
@@ -30,8 +30,8 @@ void main() {
       ),
     );
     expect(find.text('文件与目录'), findsOneWidget);
-    expect(find.text('最终文件放入第三层归档名文件夹'), findsOneWidget);
-    await tester.tap(find.text('最终文件放入第三层归档名文件夹'));
+    expect(find.text('按倒数第二层归档名建文件夹'), findsOneWidget);
+    await tester.tap(find.text('按倒数第二层归档名建文件夹'));
     await tester.pumpAndSettle();
     expect(checked, isTrue);
   });
