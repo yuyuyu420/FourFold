@@ -56,7 +56,7 @@ flowchart LR
 
 | 浅色 | 深色 |
 | :---: | :---: |
-| <img src="docs/images/fourfold-light.png" alt="浅色主题" /> | <img src="docs/images/fourfold-dark.png" alt="深色主题" /> |
+| <img src="docs/images/fourfold-window.png" alt="浅色主题" /> | <img src="docs/images/fourfold-dark.png" alt="深色主题" /> |
 
 </details>
 

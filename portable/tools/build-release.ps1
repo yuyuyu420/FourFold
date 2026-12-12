@@ -66,6 +66,10 @@ try {
 } finally { Pop-Location }
 $exe = Join-Path $OutputDir "FourFold-$version.exe"
 Copy-Item (Join-Path $launcher 'target/x86_64-pc-windows-gnullvm/release/fourfold-portable.exe') $exe -Force
+foreach ($doc in @('LICENSE', 'THIRD-PARTY-NOTICES.md')) {
+    Copy-Item (Join-Path $workspace $doc) (Join-Path $OutputDir $doc) -Force
+}
+Copy-Item (Join-Path $workspace 'licenses') (Join-Path $OutputDir 'licenses') -Recurse -Force
 $vi = (Get-Item $exe).VersionInfo
 if ($vi.ProductName -ne 'FourFold' -or $vi.FileVersion -ne $version -or $vi.FilePrivatePart -ne [int]$build) {
     throw 'Portable EXE metadata does not match the release'

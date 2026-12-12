@@ -170,11 +170,18 @@ def main():
     names = ['aes-v3-plain', 'aes-v4-prefix', 'blowfish-v4-prefix']
     runs = [run for run in sorted(artifact_root.iterdir())
             if run.is_dir() and all((run / name / 'first.enc').is_file() for name in names)]
-    last = runs[-1]
-    for name in names:
-        copy(last / name / 'first.enc', source / 'e2e/enc-sharing/artifacts' / last.name / name / 'first.enc')
+    if runs:
+        last = runs[-1]
+        for name in names:
+            copy(last / name / 'first.enc', source / 'e2e/enc-sharing/artifacts' / last.name / name / 'first.enc')
     for filename in ['EncSharingSmoke.cs', 'EncSharingSmoke.csproj']:
         copy(ROOT / 'e2e/enc-sharing' / filename, source / 'e2e/enc-sharing' / filename)
+    for folder in [runtime, source]:
+        copy(ROOT / 'LICENSE', folder / 'LICENSE')
+        copy(ROOT / 'THIRD-PARTY-NOTICES.md', folder / 'THIRD-PARTY-NOTICES.md')
+        for path in (ROOT / 'licenses').rglob('*'):
+            if path.is_file():
+                copy(path, folder / 'licenses' / path.relative_to(ROOT / 'licenses'))
     shutil.copytree(report, source / 'report')
     copy(ROOT / 'FourLayerExtractor.Native/README.zh-CN.md', source / 'README.zh-CN.md')
     for folder in [runtime, source]:
@@ -188,10 +195,9 @@ def main():
         raise ValueError('Standalone executable copy failed verification')
     artifacts.append(standalone)
     delivery = {path.name: {'bytes': path.stat().st_size, 'sha256': sha(path)} for path in artifacts}
-    checksum_path = release / 'delivery-sha256.json'
-    previous = json.loads(checksum_path.read_text(encoding='utf-8')) if checksum_path.is_file() else {}
-    previous.update(delivery)
-    checksum_path.write_text(json.dumps(previous, ensure_ascii=False, indent=2), encoding='utf-8')
+    checksum_json = json.dumps(delivery, ensure_ascii=False, indent=2)
+    (release / f'FourLayerExtractor-Rust-{version}-sha256.json').write_text(checksum_json, encoding='utf-8')
+    (release / 'delivery-sha256.json').write_text(checksum_json, encoding='utf-8')
     print(json.dumps(delivery, ensure_ascii=False, indent=2))
 
 
