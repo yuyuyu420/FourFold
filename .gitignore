@@ -1,0 +1,25 @@
+# 构建产物
+FourFold/build/
+FourFold/.dart_tool/
+FourFold/windows/flutter/ephemeral/
+FourLayerExtractor.Native/target/
+FourLayerExtractor/bin/
+FourLayerExtractor/obj/
+portable/target/
+**/__pycache__/
+
+# 测试运行结果（golden 基准 test/goldens/ 例外）
+FourFold/test/failures/
+e2e/native-migration/ui-results/
+e2e/imdisk-separate/
+e2e/temp/
+e2e/batch-temp/
+e2e/log-export/
+e2e/out/
+
+# 本地发布与证据
+dist/
+.task-artifacts/
+cleanup-report/
+.cleanup/
+*.log

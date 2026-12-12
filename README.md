@@ -15,7 +15,7 @@
 [![Rust](https://img.shields.io/badge/core-Rust-000000?style=flat-square&logo=rust)](FourLayerExtractor.Native)
 [![Last commit](https://img.shields.io/github/last-commit/yuyuyu420/FourFold?style=flat-square&color=8b949e)](https://github.com/yuyuyu420/FourFold/commits/main)
 
-[下载](#-下载) · [界面与菜单](#-界面与菜单) · [功能](#-功能) · [使用](#-三步开始) · [构建](#-从源码构建) · [验证](#-验证与已知边界)
+[下载](#-下载) · [界面与菜单](#-界面与菜单) · [功能](#-功能) · [使用](#-三步开始) · [构建](#-从源码构建) · [验证](#-验证与已知边界) · [文档](docs/README.md) · [许可](#-许可与第三方组件)
 
 </div>
 
@@ -186,31 +186,17 @@ SHA256：`008214070623a954974550dbae61994a123bf6c8772502adc55a03cc796407a0`
 
 ## 🔧 从源码构建
 
-需要：Windows x64、Flutter/Dart（Dart 3.9+）、Rust stable、`x86_64-pc-windows-gnullvm`、LLVM-MinGW、
-Visual Studio C++ Build Tools、PowerShell 7。
+需要 Windows x64、Flutter 3.50、Rust stable（`x86_64-pc-windows-gnullvm`）、LLVM-MinGW、VS C++ Build Tools 与 PowerShell 7。
 
 ```powershell
-# 1) 前端依赖
-cd FourFold
-flutter pub get
-cd ..
-
-# 2) 打包（生成 dist/local-build）
+cd FourFold; flutter pub get; cd ..
 pwsh -File portable/tools/build-release.ps1 -FlutterPath flutter -OutputDir dist/local-build
-
-# 3) Rust 核心测试
 pwsh -File FourLayerExtractor.Native/tools/native-build.ps1 -CargoArgs @('test','--locked')
-
-# 4) Flutter 分析与测试
-cd FourFold
-flutter analyze
-flutter test
+cd FourFold; flutter analyze; flutter test
 ```
 
-**生产 DLL 桥接测试**（opt-in）：设置 `FOURFOLD_NATIVE_BRIDGE_TEST=1`、`FOURFOLD_NATIVE_BRIDGE_ROOT` 指向新的 stage 根、
-`FOURFOLD_DATA` 指向 `fixtures/native-settings-bridge`、`LOCALAPPDATA` 指向其 `local-appdata`；普通测试默认跳过。
-
-详细变化见 [更新日志](CHANGELOG.md) 与 [发布说明](RELEASE-NOTES-2.4.6.zh-CN.md)。
+完整环境、测试开关与产物说明见 [docs/BUILD.md](docs/BUILD.md)；架构与 C ABI 见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+详细变化见 [更新日志](CHANGELOG.md) 与 [发布说明](docs/releases/RELEASE-NOTES-2.4.6.zh-CN.md)。
 
 ### 目录结构
 
@@ -255,6 +241,14 @@ docs/images/               README 截图
 - WorkBuddy DeepSeek 4.1 Flash 已实际查看生产窗口与深浅色 golden，完成前后对照及最终视觉审阅。辅助文字对比度最低 4.53:1，控件边框／轨道最低 3.02:1；图标和中文日志字形正常。文档三图来自本次生产运行窗口。
 - 最终界面批次为 `terminal-246-b7-visual-02`。4/8 层大样本未在界面修复后重跑；28 项 Native／引擎输入及 DLL 与原样本运行版本逐字节一致，公开报告通过等价证明保留原始样本来源。
 - 视觉审阅覆盖静态窗口；键盘遍历、屏幕阅读器、200% 文本缩放和对话框内容另行验收。
+
+---
+
+## 📄 许可与第三方组件
+
+- 本项目代码以 **MIT** 许可发布，见 [LICENSE](LICENSE)。
+- 随包分发 PeaZip 11.4.0（LGPL-3.0）与内置 7-Zip（LGPL-2.1-or-later + unRAR 限制），均以**独立进程**调用，不修改二进制。
+- Rust / Dart / NuGet 依赖及各自许可、再分发检查清单见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ---
 
