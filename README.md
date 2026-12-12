@@ -249,6 +249,8 @@ docs/images/               README 截图
 - 本项目代码以 **MIT** 许可发布，见 [LICENSE](LICENSE)。
 - 随包分发 PeaZip 11.4.0（LGPL-3.0）与内置 7-Zip（LGPL-2.1-or-later + unRAR 限制），均以**独立进程**调用，不修改二进制。
 - Rust / Dart / NuGet 依赖及各自许可、再分发检查清单见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- LGPL-3.0、7-Zip（含 unRAR 限制）、Apache-2.0、BSD-3-Clause 的**许可全文**见 [licenses/](licenses/)。
+- PeaZip / 7-Zip / Flutter / Windows 为各自所有者的商标，本项目与它们无隶属或背书关系；文档仅作兼容性说明。
 
 ---
 
